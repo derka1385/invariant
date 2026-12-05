@@ -480,6 +480,8 @@ a:hover > .icon[viewBox] path[d^="M8 3"] { translate: 0; }
 .matrix thead th, .bench thead th { font-size: 13px; font-weight: 600; color: var(--muted); border-bottom-color: var(--ink); }
 .matrix tbody th { font-weight: 600; }
 .bench { color: var(--paper); }
+.results-band .table-scroll + .table-scroll { margin-top: 28px; }
+.bench caption { text-align: left; font-weight: 600; padding-bottom: 8px; }
 .bench th, .bench td { border-bottom-color: #ffffff22; }
 .bench thead th { color: #aab6d8; border-bottom-color: #ffffff66; }
 .bench tbody th { font-weight: 500; }

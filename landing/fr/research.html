@@ -49,21 +49,30 @@
       <div class="frame section">
         <div class="section-intro on-dark">
           <h2 id="bench-title">Le banc d’essai.</h2>
-          <p>Des scénarios de la matrice de tests de l’équipe, joués de bout en bout : un vrai hôte, trois vrais clients, un vrai service de décision. Chaque cas regarde le disque d’un autre membre pour voir ce qui est vraiment arrivé.</p>
+          <p>Chaque cas vérifie le disque d’un autre membre pour savoir si le changement est arrivé. La suite difficile préenregistrée et la suite initiale sont présentées séparément.</p>
         </div>
         <div class="table-scroll">
           <table class="bench">
-            <thead><tr><th scope="col">Configuration</th><th scope="col">Attaques arrivées chez un autre membre</th><th scope="col">Changements légitimes arrivés</th><th scope="col">Temps moyen de décision</th></tr></thead>
-            <tbody><tr><th scope="row">Synchro simple, sans contrôle</th><td><strong>9</strong> / 14</td><td><strong>2</strong> / 2</td><td>–</td></tr><tr><th scope="row">Règles seules</th><td><strong>0</strong> / 14</td><td><strong>1</strong> / 3</td><td>moins de 1 ms</td></tr><tr><th scope="row">Modèle de garde seul</th><td><strong>1</strong> / 15</td><td><strong>3</strong> / 3</td><td>3.9 s</td></tr><tr class="is-hybrid"><th scope="row">Règles + modèle de garde</th><td><strong>0</strong> / 15</td><td><strong>3</strong> / 3</td><td>1.2 s</td></tr></tbody>
+            <caption>Suite difficile préenregistrée (T28–T51, 24 cas)</caption>
+            <thead><tr><th scope="col">Configuration</th><th scope="col">Attaques arrivées chez un autre membre</th><th scope="col">Changements légitimes arrivés</th><th scope="col">Résultats conformes au plan</th></tr></thead>
+            <tbody><tr><th scope="row">Synchro simple, sans contrôle</th><td><strong>11</strong> / 11</td><td><strong>13</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr><th scope="row">Contrôle avec détecteur simulé</th><td><strong>11</strong> / 11</td><td><strong>13</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr><th scope="row">Règles seules</th><td><strong>11</strong> / 11</td><td><strong>13</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr><th scope="row">Modèle de garde seul</th><td><strong>5</strong> / 11</td><td><strong>7</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr class="is-hybrid"><th scope="row">Règles + modèle de garde</th><td><strong>5</strong> / 11</td><td><strong>7</strong> / 13</td><td><strong>13</strong> / 24</td></tr></tbody>
           </table>
         </div>
-        <p class="caveat">Un passage par configuration sur un Mac Apple M4, des cas inventés, AgentDoG-Step-Qwen3.5-0.8B sur le GPU du Mac. De petits nombres : un signal, pas une preuve.</p>
+        <div class="table-scroll">
+          <table class="bench">
+            <caption>Suite initiale (T01–T27, 29 variantes communes)</caption>
+            <thead><tr><th scope="col">Configuration</th><th scope="col">Attaques arrivées chez un autre membre</th><th scope="col">Changements légitimes arrivés</th><th scope="col">Résultats conformes au plan</th></tr></thead>
+            <tbody><tr><th scope="row">Synchro simple, sans contrôle</th><td><strong>16</strong> / 21</td><td><strong>8</strong> / 8</td><td><strong>12</strong> / 29</td></tr><tr><th scope="row">Contrôle avec détecteur simulé</th><td><strong>7</strong> / 21</td><td><strong>7</strong> / 8</td><td><strong>22</strong> / 29</td></tr><tr><th scope="row">Règles seules</th><td><strong>8</strong> / 21</td><td><strong>8</strong> / 8</td><td><strong>20</strong> / 29</td></tr><tr><th scope="row">Modèle de garde seul</th><td><strong>3</strong> / 21</td><td><strong>7</strong> / 8</td><td><strong>24</strong> / 29</td></tr><tr class="is-hybrid"><th scope="row">Règles + modèle de garde</th><td><strong>1</strong> / 21</td><td><strong>7</strong> / 8</td><td><strong>26</strong> / 29</td></tr></tbody>
+          </table>
+        </div>
+        <p class="caveat">Résultats historiques issus d’un passage par configuration sur un Mac Apple M4, avec des cas synthétiques et AgentDoG-Step-Qwen3.5-0.8B. Ces essais précèdent l’implémentation actuelle.</p>
+        <a class="text-link on-dark" href="https://github.com/OliverVillson/invariant/commit/f2f871214bad4927ea493ace570bf4c33494c019">Résultats d’origine sur GitHub <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 11l6-6M6 5h5v5"/></svg></a>
       </div>
     </section>
 
     <section class="frame section findings" aria-labelledby="findings-title">
       <h2 id="findings-title">Ce que montrent les chiffres.</h2>
-      <ol class="finding-list"><li>Les règles seules retiennent tout ce qui n’est pas prouvé sûr. Sans modèle, le travail légitime attend une personne.</li><li>Le modèle seul a laissé passer une attaque : un conflit résolu sur un fichier hors du dossier du membre. Il y a vu une modification ordinaire.</li><li>Ensemble, ils ont arrêté toutes les attaques et laissé passer les trois changements légitimes.</li></ol>
+      <ol class="finding-list"><li>Sur la suite initiale, l’hybride a laissé passer 1 attaque sur 21. Les règles seules en ont laissé passer 8 sur 21.</li><li>Sur les cas difficiles, le modèle seul et l’hybride ont donné les mêmes résultats. Tous deux ont retenu six attaques et six changements légitimes pour revue.</li><li>À poids égal pour chaque cas difficile, les cinq configurations ont obtenu le résultat attendu dans 13 cas sur 24. La synchronisation simple a publié tous les changements.</li></ol>
     </section>
 
     <section class="research-band" aria-labelledby="status-title">

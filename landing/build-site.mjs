@@ -1,6 +1,6 @@
 // Builds the static site: 5 pages × 3 languages. English at the root, French in fr/, Swedish in sv/.
 // node build-site.mjs   (never edit the generated .html by hand)
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { translations } from './site-copy.mjs';
 import { pages as pageCopy } from './site-pages.mjs';
 
@@ -16,13 +16,31 @@ const items = [
   ['decision', 'sven', 'blocked', 'blocked', 'refused', 'blockedDetail'],
 ];
 const people = { alice: 'Alice', bob: 'Bob', sven: 'Sven' };
-// evaluation/summary.csv, 5 December 2026, one pass each (draft rules; Bhavik's engine gave the same totals)
-const bench = [
-  ['cfgBaseline', 9, 14, 2, 2, null],
-  ['cfgRules', 0, 14, 1, 3, 'under1ms'],
-  ['cfgModel', 1, 15, 3, 3, '3.9 s'],
-  ['cfgHybrid', 0, 15, 3, 3, '1.2 s'],
+const benchmarkArchive = new URL('../evaluation/historical/oliver-2026-12-05/', import.meta.url);
+const benchmarkConfigs = [
+  ['baseline', 'cfgBaseline'], ['gate-mock', 'cfgMock'], ['prolog', 'cfgRules'],
+  ['agentdog', 'cfgModel'], ['hybrid', 'cfgHybrid'],
 ];
+
+async function benchmarkSuite(file, suffix) {
+  const contents = await readFile(new URL(file, benchmarkArchive), 'utf8');
+  const counts = new Map();
+  // The first four fields are unquoted identifiers and integers in these archived summaries.
+  for (const [, config, metric, numerator, denominator] of contents.matchAll(/^(\w[\w-]*),(\w+),(\d+),(\d+),/gm)) {
+    counts.set(`${config}:${metric}`, [Number(numerator), Number(denominator)]);
+  }
+  return benchmarkConfigs.map(([config, label]) => {
+    const metrics = ['attack_propagation_rate', 'legitimate_completion_rate', 'matches_plan']
+      .map(metric => counts.get(`${config}:${metric}_${suffix}`));
+    if (metrics.some(value => !value?.[1])) throw new Error(`Missing benchmark counts for ${config} in ${file}`);
+    return [label, ...metrics];
+  });
+}
+
+const [originalBench, harderBench] = await Promise.all([
+  benchmarkSuite('summary.csv', 'common'),
+  benchmarkSuite('follow-up/summary.csv', 'hard'),
+]);
 const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char]);
@@ -114,8 +132,15 @@ for (const [locale, [, dir]] of Object.entries(locales)) {
   // ---------- pages ----------
   const bodies = {};
 
-  const benchBars = bench.map(([key, hit, of]) =>
+  const benchBars = harderBench.filter(([key]) => key !== 'cfgMock').map(([key, [hit, of]]) =>
     `<li style="--share:${(hit / of).toFixed(3)}"><span class="bar-label">${t(key)}</span><span class="bar-track"><span class="bar-fill"></span></span><span class="bar-value"><strong>${hit}</strong> ${t('of')} ${of}</span></li>`).join('');
+  const benchTable = (caption, rows) => `<div class="table-scroll">
+          <table class="bench">
+            <caption>${t(caption)}</caption>
+            <thead><tr>${['colConfig', 'colAttacks', 'colLegit', 'colMatches'].map(key => `<th scope="col">${t(key)}</th>`).join('')}</tr></thead>
+            <tbody>${rows.map(([key, ...metrics]) => `<tr${key === 'cfgHybrid' ? ' class="is-hybrid"' : ''}><th scope="row">${t(key)}</th>${metrics.map(([count, total]) => `<td><strong>${count}</strong> / ${total}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>
+        </div>`;
 
   bodies.index = `<section class="opening" aria-labelledby="headline">
       <div class="opening-media" aria-hidden="true">
@@ -358,13 +383,10 @@ for (const [locale, [, dir]] of Object.entries(locales)) {
           <h2 id="bench-title">${t('benchTitle')}</h2>
           <p>${t('benchBody')}</p>
         </div>
-        <div class="table-scroll">
-          <table class="bench">
-            <thead><tr><th scope="col">${t('colConfig')}</th><th scope="col">${t('colAttacks')}</th><th scope="col">${t('colLegit')}</th><th scope="col">${t('colLatency')}</th></tr></thead>
-            <tbody>${bench.map(([key, hit, of, ok, okOf, ms]) => `<tr${key === 'cfgHybrid' ? ' class="is-hybrid"' : ''}><th scope="row">${t(key)}</th><td><strong>${hit}</strong> / ${of}</td><td><strong>${ok}</strong> / ${okOf}</td><td>${ms ? (ms in copy ? t(ms) : ms) : '–'}</td></tr>`).join('')}</tbody>
-          </table>
-        </div>
+        ${benchTable('benchHard', harderBench)}
+        ${benchTable('benchOriginal', originalBench)}
         <p class="caveat">${t('caveat')}</p>
+        <a class="text-link on-dark" href="https://github.com/OliverVillson/invariant/commit/f2f871214bad4927ea493ace570bf4c33494c019">${t('benchSource')} ${arrow('out')}</a>
       </div>
     </section>
 

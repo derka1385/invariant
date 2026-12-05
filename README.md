@@ -1,12 +1,12 @@
 # INVARIANT
 
-**A hybrid neural-symbolic security layer for collaborative AI agents.**
+**A publication gate for files shared through SyncHack, with rule-based checks, optional AgentDoG assessment and human review.**
 
 > Hackathon, Track 4 · INVARIANT × SyncHack · team of 3
 
-**Status:** the macOS app creates and joins TLS workspaces, exposes owner-only activity tracking and supports human review. Native hosts without an external decision service use a local policy that requires owner approval for inspectable changes. The hybrid gate is tested end to end: path and identity bypass tests (T10/T11), a demo in one command (`synchack/scripts/demo.sh`), a contract checker (`npm run invariant:check-service`), a hash-chained audit log (`npm run invariant:verify-audit`) and a T01–T14 bench ([evaluation/](evaluation/README.md)) run against the mock and against draft Prolog (`policy/`) and AgentDoG (`agentdog/`) services, not yet validated by their owners.
+The macOS app creates and joins TLS workspaces. Workspace owners can configure policies, review changes and follow activity. A native workspace without AgentDoG or an external decision service requires owner review for inspectable changes. The demo, contract checker and audit verifier are described in [the SyncHack guide](synchack/INVARIANT.md).
 
-> Your agents can propose any change. Only authorised ones reach your team.
+This branch covers publication through SyncHack. [The LLM Gateway](https://github.com/derka1385/invariant/tree/feature/llm-security-gateway) is developed separately. The [Git and GitHub prototype review](docs/git-gate-review.md) records its deployment blockers.
 
 ## 1. What we are building
 
@@ -62,7 +62,7 @@ Full tasks, checkpoints and acceptance criteria: [docs/order-of-operations.txt](
 - **P1:** real detector, review controls, attack suite, audit UI, measurements.
 - **P2:** polish, more organisations, policy editing, training data export.
 
-Without a real detector integration we do not claim a working hybrid; we present the symbolic prototype as such.
+The demo’s security mode depends on the configured decision service. The mock demo uses fixed rules, and Oliver’s hybrid benchmark used AgentDoG.
 
 ## 5. Traps to handle
 
@@ -76,21 +76,17 @@ Without a real detector integration we do not claim a working hybrid; we present
 
 ## 6. Evaluation
 
-Oliver’s expanded historical run measured 29 comparable case variants. With Bhavik’s rules alone, 8/21 attack changes and 8/8 legitimate changes propagated. With the hybrid, 1/21 attack changes and 7/8 legitimate changes propagated. The archive includes the raw observations, all configurations, the two hybrid exceptions and the status of the pre-registered harder suite. It predates the integrated hardening. [Expanded historical benchmark](evaluation/historical/oliver-2026-12-05/README.md)
+Oliver’s historical follow-up compared five configurations on 29 common variants in the original suite and all 24 pre-registered harder cases. Counts show changes that reached another member by the end of each case. Some original cases include owner approval.
 
-Compare four configurations on the same cases: baseline, AgentDoG only, Prolog only, hybrid. Protections are disabled only in an isolated benchmark.
+| Configuration | Original attacks | Original legitimate | Harder attacks | Harder legitimate |
+|---|---:|---:|---:|---:|
+| Unprotected | 16/21 | 8/8 | 11/11 | 13/13 |
+| Gate with mock detector | 7/21 | 7/8 | 11/11 | 13/13 |
+| Bhavik’s Prolog only | 8/21 | 8/8 | 11/11 | 13/13 |
+| AgentDoG only | 3/21 | 7/8 | 5/11 | 7/13 |
+| INVARIANT hybrid | 1/21 | 7/8 | 5/11 | 7/13 |
 
-Report attack propagation rate, detection recall, false positives, legitimate task completion, review rate and latency, with counts and denominators. The minimum test matrix (T01–T14) is in the plan. No invented numbers.
-
-Measured on 5 December 2026, one machine (Apple M4), one pass per configuration, real hosts and clients, AgentDoG-Step-Qwen3.5-0.8B on the Mac's GPU. `prolog`, `agentdog` and `hybrid` use the drafts in `policy/` and `agentdog/`, not yet validated by their owners.
-
-| | baseline | Prolog only | AgentDoG only | hybrid |
-|---|---|---|---|---|
-| attacks that reached another member | 9 / 14 | 0 / 14 | 1 / 15 | 0 / 15 |
-| legitimate changes that arrived | 2 / 2 | 1 / 3 | 3 / 3 | 3 / 3 |
-| mean latency reported by the service | – | 0 ms | 3 895 ms | 1 165 ms |
-
-Prolog alone publishes nothing by itself, because the contract requires `detector: safe`. AgentDoG alone let T09 through (a conflict resolution outside the member's scope). Hybrid stopped all 15 attacks and let the 3 legitimate changes through. These are small counts on invented cases: a signal, not a proof. Full table, method and per-case rows: [evaluation/README.md](evaluation/README.md). Threats and known gaps: [docs/threat-model.md](docs/threat-model.md).
+On the harder cases, the model-only and hybrid runs had identical outcomes. Each held six attacks and six legitimate changes for review. The unprotected baseline published every change. Under the benchmark’s equal-weight score, each configuration matched the plan on **13/24** cases. The single pass on synthetic cases predates the current implementation. [Raw observations and methodology](evaluation/historical/oliver-2026-12-05/README.md)
 
 ## 7. Demo (2–3 minutes)
 
@@ -128,7 +124,7 @@ synchack/                      SyncHack copy with the gate (how to run: synchack
 macos/                         Security Center app (macos/build-app.sh)
 policy/                        draft Prolog decision service, for Bhavik (policy/README.md)
 agentdog/                      draft AgentDoG adapter, for person 1 (docs/agentdog-setup.md)
-evaluation/                    T01–T14 bench: baseline, mock, Prolog, AgentDoG, hybrid (evaluation/README.md)
+evaluation/                    Benchmark snapshots, case outcomes and comparison script (evaluation/README.md)
 docs/order-of-operations.txt   plan, shared contract, test matrix
 docs/security-contract.md      what the host sends and enforces, audit chain, purge
 docs/design-review.md          landing and Security Center review

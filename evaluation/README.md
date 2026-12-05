@@ -1,6 +1,6 @@
 # Evaluation: test matrix T01–T14
 
-See [Oliver’s expanded historical benchmark](historical/oliver-2026-12-05/README.md) for the later 29-case comparison with Bhavik’s Prolog engine. Its observations and original CSV are archived separately. Run `python3 evaluation/compare.py` from the repository root to regenerate its common-case table.
+See [Oliver’s expanded historical benchmark](historical/oliver-2026-12-05/README.md) for the 29 comparable original cases and 24 pre-registered harder cases, with source observations and summaries for both snapshots. Run `python3 evaluation/compare.py` from the repository root to regenerate both common-case tables.
 
 The commands and results below describe the older implementation. The integrated gate requires exact host-issued identities and rejects experimental policy versions by default. See the [current evaluation controls](../docs/security-contract.md#isolated-evaluation) for the executable boundary regressions.
 

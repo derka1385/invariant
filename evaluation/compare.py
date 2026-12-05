@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-HISTORICAL = Path(__file__).parent / "historical" / "oliver-2026-12-05" / "results.jsonl"
+HISTORICAL = Path(__file__).parent / "historical" / "oliver-2026-12-05" / "follow-up" / "results.jsonl"
 CONFIGS = ("baseline", "gate-mock", "prolog", "agentdog", "hybrid")
 SUITES = (("Original (T01–T27)", 1, 27), ("Pre-registered harder cases (T28–T51)", 28, 51))
 

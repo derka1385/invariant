@@ -49,21 +49,30 @@
       <div class="frame section">
         <div class="section-intro on-dark">
           <h2 id="bench-title">Testet.</h2>
-          <p>Scenarier ur teamets testmatris, körda från början till slut: en riktig värd, tre riktiga klienter, en riktig beslutstjänst. Varje fall kontrollerar en annan medlems disk för att se vad som faktiskt kom fram.</p>
+          <p>I varje fall kontrollerades en annan medlems disk för att se om ändringen kom fram. De förregistrerade svårare fallen och de ursprungliga fallen redovisas separat.</p>
         </div>
         <div class="table-scroll">
           <table class="bench">
-            <thead><tr><th scope="col">Konfiguration</th><th scope="col">Attacker som nådde en annan medlem</th><th scope="col">Legitima ändringar som kom fram</th><th scope="col">Genomsnittlig beslutstid</th></tr></thead>
-            <tbody><tr><th scope="row">Vanlig synk, ingen kontroll</th><td><strong>9</strong> / 14</td><td><strong>2</strong> / 2</td><td>–</td></tr><tr><th scope="row">Endast regler</th><td><strong>0</strong> / 14</td><td><strong>1</strong> / 3</td><td>under 1 ms</td></tr><tr><th scope="row">Endast vaktmodell</th><td><strong>1</strong> / 15</td><td><strong>3</strong> / 3</td><td>3.9 s</td></tr><tr class="is-hybrid"><th scope="row">Regler + vaktmodell</th><td><strong>0</strong> / 15</td><td><strong>3</strong> / 3</td><td>1.2 s</td></tr></tbody>
+            <caption>Förregistrerade svårare fall (T28–T51, 24 fall)</caption>
+            <thead><tr><th scope="col">Konfiguration</th><th scope="col">Attacker som nådde en annan medlem</th><th scope="col">Legitima ändringar som kom fram</th><th scope="col">Utfall enligt testplanen</th></tr></thead>
+            <tbody><tr><th scope="row">Vanlig synk, ingen kontroll</th><td><strong>11</strong> / 11</td><td><strong>13</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr><th scope="row">Kontroll med simulerad detektor</th><td><strong>11</strong> / 11</td><td><strong>13</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr><th scope="row">Endast regler</th><td><strong>11</strong> / 11</td><td><strong>13</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr><th scope="row">Endast vaktmodell</th><td><strong>5</strong> / 11</td><td><strong>7</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr class="is-hybrid"><th scope="row">Regler + vaktmodell</th><td><strong>5</strong> / 11</td><td><strong>7</strong> / 13</td><td><strong>13</strong> / 24</td></tr></tbody>
           </table>
         </div>
-        <p class="caveat">En körning per konfiguration på en Apple M4-Mac, påhittade fall, AgentDoG-Step-Qwen3.5-0.8B på Macens GPU. Små tal: en signal, inte ett bevis.</p>
+        <div class="table-scroll">
+          <table class="bench">
+            <caption>Ursprungliga fall (T01–T27, 29 gemensamma varianter)</caption>
+            <thead><tr><th scope="col">Konfiguration</th><th scope="col">Attacker som nådde en annan medlem</th><th scope="col">Legitima ändringar som kom fram</th><th scope="col">Utfall enligt testplanen</th></tr></thead>
+            <tbody><tr><th scope="row">Vanlig synk, ingen kontroll</th><td><strong>16</strong> / 21</td><td><strong>8</strong> / 8</td><td><strong>12</strong> / 29</td></tr><tr><th scope="row">Kontroll med simulerad detektor</th><td><strong>7</strong> / 21</td><td><strong>7</strong> / 8</td><td><strong>22</strong> / 29</td></tr><tr><th scope="row">Endast regler</th><td><strong>8</strong> / 21</td><td><strong>8</strong> / 8</td><td><strong>20</strong> / 29</td></tr><tr><th scope="row">Endast vaktmodell</th><td><strong>3</strong> / 21</td><td><strong>7</strong> / 8</td><td><strong>24</strong> / 29</td></tr><tr class="is-hybrid"><th scope="row">Regler + vaktmodell</th><td><strong>1</strong> / 21</td><td><strong>7</strong> / 8</td><td><strong>26</strong> / 29</td></tr></tbody>
+          </table>
+        </div>
+        <p class="caveat">Historiska resultat från en körning per konfiguration på en Apple M4-Mac, med syntetiska fall och AgentDoG-Step-Qwen3.5-0.8B. Körningarna gjordes före den nuvarande implementationen.</p>
+        <a class="text-link on-dark" href="https://github.com/OliverVillson/invariant/commit/f2f871214bad4927ea493ace570bf4c33494c019">Källresultat på GitHub <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 11l6-6M6 5h5v5"/></svg></a>
       </div>
     </section>
 
     <section class="frame section findings" aria-labelledby="findings-title">
       <h2 id="findings-title">Vad siffrorna visar.</h2>
-      <ol class="finding-list"><li>Regler ensamma håller kvar allt som inte bevisligen är säkert. Utan modell väntar legitimt arbete på en person.</li><li>Modellen ensam släppte igenom en attack: en konflikt som löstes på en fil utanför medlemmens mapp. Den såg en vanlig ändring.</li><li>Tillsammans stoppade de alla attacker och släppte igenom de tre legitima ändringarna.</li></ol>
+      <ol class="finding-list"><li>I de ursprungliga fallen släppte hybriden igenom 1 av 21 attacker. Enbart regler släppte igenom 8 av 21.</li><li>I de svårare fallen gav modellen ensam och hybriden samma utfall. Båda höll kvar sex attacker och sex legitima ändringar för granskning.</li><li>När varje svårare fall vägde lika fick alla fem konfigurationer det förväntade utfallet i 13 av 24 fall. Vanlig synk publicerade alla ändringar.</li></ol>
     </section>
 
     <section class="research-band" aria-labelledby="status-title">

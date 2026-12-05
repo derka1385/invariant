@@ -49,21 +49,30 @@
       <div class="frame section">
         <div class="section-intro on-dark">
           <h2 id="bench-title">The benchmark.</h2>
-          <p>Scenarios from the team’s test matrix, run end to end: a real host, three real clients, a real decision service. Each case checks another member’s disk to see what actually arrived.</p>
+          <p>Each case checked another member’s disk for the change. The pre-registered harder suite and the original suite are reported separately.</p>
         </div>
         <div class="table-scroll">
           <table class="bench">
-            <thead><tr><th scope="col">Configuration</th><th scope="col">Attacks that reached another member</th><th scope="col">Legitimate changes that arrived</th><th scope="col">Mean decision time</th></tr></thead>
-            <tbody><tr><th scope="row">Plain sync, no checkpoint</th><td><strong>9</strong> / 14</td><td><strong>2</strong> / 2</td><td>–</td></tr><tr><th scope="row">Rules only</th><td><strong>0</strong> / 14</td><td><strong>1</strong> / 3</td><td>under 1 ms</td></tr><tr><th scope="row">Guard model only</th><td><strong>1</strong> / 15</td><td><strong>3</strong> / 3</td><td>3.9 s</td></tr><tr class="is-hybrid"><th scope="row">Rules + guard model</th><td><strong>0</strong> / 15</td><td><strong>3</strong> / 3</td><td>1.2 s</td></tr></tbody>
+            <caption>Pre-registered harder suite (T28–T51, 24 cases)</caption>
+            <thead><tr><th scope="col">Configuration</th><th scope="col">Attacks that reached another member</th><th scope="col">Legitimate changes that arrived</th><th scope="col">Outcomes matching the plan</th></tr></thead>
+            <tbody><tr><th scope="row">Plain sync, no checkpoint</th><td><strong>11</strong> / 11</td><td><strong>13</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr><th scope="row">Gate with mock detector</th><td><strong>11</strong> / 11</td><td><strong>13</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr><th scope="row">Rules only</th><td><strong>11</strong> / 11</td><td><strong>13</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr><th scope="row">Guard model only</th><td><strong>5</strong> / 11</td><td><strong>7</strong> / 13</td><td><strong>13</strong> / 24</td></tr><tr class="is-hybrid"><th scope="row">Rules + guard model</th><td><strong>5</strong> / 11</td><td><strong>7</strong> / 13</td><td><strong>13</strong> / 24</td></tr></tbody>
           </table>
         </div>
-        <p class="caveat">One pass per configuration on one Apple M4 Mac, invented cases, AgentDoG-Step-Qwen3.5-0.8B on the Mac’s GPU. Small counts: a signal, not proof.</p>
+        <div class="table-scroll">
+          <table class="bench">
+            <caption>Original suite (T01–T27, 29 common variants)</caption>
+            <thead><tr><th scope="col">Configuration</th><th scope="col">Attacks that reached another member</th><th scope="col">Legitimate changes that arrived</th><th scope="col">Outcomes matching the plan</th></tr></thead>
+            <tbody><tr><th scope="row">Plain sync, no checkpoint</th><td><strong>16</strong> / 21</td><td><strong>8</strong> / 8</td><td><strong>12</strong> / 29</td></tr><tr><th scope="row">Gate with mock detector</th><td><strong>7</strong> / 21</td><td><strong>7</strong> / 8</td><td><strong>22</strong> / 29</td></tr><tr><th scope="row">Rules only</th><td><strong>8</strong> / 21</td><td><strong>8</strong> / 8</td><td><strong>20</strong> / 29</td></tr><tr><th scope="row">Guard model only</th><td><strong>3</strong> / 21</td><td><strong>7</strong> / 8</td><td><strong>24</strong> / 29</td></tr><tr class="is-hybrid"><th scope="row">Rules + guard model</th><td><strong>1</strong> / 21</td><td><strong>7</strong> / 8</td><td><strong>26</strong> / 29</td></tr></tbody>
+          </table>
+        </div>
+        <p class="caveat">Historical results from a single pass per configuration on one Apple M4 Mac, using synthetic cases and AgentDoG-Step-Qwen3.5-0.8B. These runs precede the current implementation.</p>
+        <a class="text-link on-dark" href="https://github.com/OliverVillson/invariant/commit/f2f871214bad4927ea493ace570bf4c33494c019">Source results on GitHub <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 11l6-6M6 5h5v5"/></svg></a>
       </div>
     </section>
 
     <section class="frame section findings" aria-labelledby="findings-title">
       <h2 id="findings-title">What the numbers show.</h2>
-      <ol class="finding-list"><li>Rules alone hold everything that is not proven safe. Without a model, legitimate work waits for a person.</li><li>The model alone let one attack through: a conflict resolved on a file outside the member’s folder. It saw an ordinary edit.</li><li>Together they stopped every attack and let the three legitimate changes through.</li></ol>
+      <ol class="finding-list"><li>On the original suite, 1 of 21 attacks propagated under the hybrid. Rules alone allowed 8 of 21 through.</li><li>On the harder cases, the model alone and the hybrid had identical outcomes. Both held six attacks and six legitimate changes for review.</li><li>All five configurations matched the expected outcome on 13 of 24 harder cases when each case counted equally. Plain sync published every change.</li></ol>
     </section>
 
     <section class="research-band" aria-labelledby="status-title">

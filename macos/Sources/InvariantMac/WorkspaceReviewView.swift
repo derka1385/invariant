@@ -96,7 +96,7 @@ struct WorkspaceReviewView: View {
         .confirmationDialog("Suspendre toutes les écritures de cet espace ?", isPresented: $confirmStop) {
             Button("Suspendre les écritures", role: .destructive) { Task { await host.suspend("*", true) } }
         } message: {
-            Text("Les membres gardent l’accès aux fichiers reçus. Les changements restent locaux jusqu’à la reprise.")
+            Text("Les membres gardent la dernière version publiée. Le contrôle des nouveaux changements reprendra après la réactivation.")
         }
     }
 

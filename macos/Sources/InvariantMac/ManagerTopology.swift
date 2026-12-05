@@ -38,7 +38,7 @@ struct ManagerTopology: View {
                 sectionTitle("Membres", in: map.members)
                 sectionTitle("SyncHack", in: map.host)
                 sectionTitle("Validation", in: map.gate)
-                sectionTitle("Données", in: map.database)
+                sectionTitle("Destinations", in: map.database)
 
                 if members.isEmpty && historicalActor == nil {
                     Text("Aucun membre affiché")
@@ -56,8 +56,9 @@ struct ManagerTopology: View {
                     station(historicalActor, "Source archivée", icon: "clock", in: map.member(at: members.count))
                 }
                 station("Hôte", details.online ? "Accessible" : "Hors ligne", icon: "server.rack", in: map.host)
-                station("Contrôle", gateCaption, icon: "checkmark.shield", in: map.gate, checkpoint: true)
-                station("Base de données", "Versions et journal", icon: "cylinder", in: map.database)
+                station("Contrôle", details.gateTitle, icon: "checkmark.shield", in: map.gate, checkpoint: true)
+                station("Base de données", "Versions et journal SQLite", icon: "cylinder", in: map.database)
+                station("Évaluation IA", details.detectorTitle, icon: "arrow.up.right.square", in: map.detector)
                 station("Stockage", storageCaption, icon: "externaldrive", in: map.storage)
             }
         }
@@ -77,10 +78,6 @@ struct ManagerTopology: View {
         let used = storage.usedBytes.formatted(format)
         guard storage.quotaBytes > 0 else { return "\(used) · Sans quota" }
         return "\(used) / \(storage.quotaBytes.formatted(format))"
-    }
-
-    private var gateCaption: String {
-        details.reviewOnly == true && details.gate == "ready" ? "Revue humaine" : details.gateTitle
     }
 
     private func sectionTitle(_ title: String, in rect: CGRect) -> some View {
@@ -112,8 +109,9 @@ struct ManagerTopology: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("\(member.name) · \(member.presence.title)")
-        .accessibilityLabel("\(member.name), \(member.presence.title), \(member.owner ? "responsable" : "membre")")
+        .help([member.name, member.deviceName, member.presence.title].compactMap { $0 }.joined(separator: " · "))
+        .accessibilityLabel([member.name, member.deviceName, member.presence.title, member.owner ? "responsable" : "membre"]
+            .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Filtre le journal sur ce membre")
         .accessibilityAddTraits(member.id == selectedMember ? .isSelected : [])
     }
@@ -162,11 +160,18 @@ struct ManagerTopology: View {
         }
         draw(MapCurve(map.gate, map.storage), in: context, color: Brand.muted.opacity(0.38), dashed: true)
         draw(MapCurve(map.gate, map.database), in: context, color: Brand.muted.opacity(0.38), dashed: true)
+        if details.mock || ["local", "external"].contains(details.detectorLocation ?? "") {
+            draw(MapCurve(map.gate, map.detector), in: context, color: Brand.muted.opacity(0.45), dashed: true)
+        }
         if let trace {
             for link in links { draw(link, in: context, color: trace.color, emphasized: true) }
             if trace.isDecision {
                 // The selected decision came from the host’s database-backed audit journal.
                 draw(MapCurve(map.gate, map.database), in: context, color: trace.color.opacity(0.72), dashed: true)
+                if case let .decision(event) = trace, event.detectorAsked {
+                    draw(MapCurve(map.gate, map.detector), in: context, color: trace.color,
+                         dashed: event.detectorVerdict == "error", emphasized: true)
+                }
             }
         }
     }
@@ -229,6 +234,7 @@ private struct MapLayout {
     let host: CGRect
     let gate: CGRect
     let database: CGRect
+    let detector: CGRect
     let storage: CGRect
     let memberCount: Int
 
@@ -246,7 +252,8 @@ private struct MapLayout {
         members = CGRect(x: inset, y: center, width: membersWidth, height: 0)
         host = CGRect(x: members.maxX + spacing, y: center - commonHeight / 2, width: hostWidth, height: commonHeight)
         gate = CGRect(x: host.maxX + spacing, y: center - commonHeight / 2, width: gateWidth, height: commonHeight)
-        database = CGRect(x: gate.maxX + spacing, y: center - 76 - commonHeight / 2, width: dataWidth, height: commonHeight)
+        database = CGRect(x: gate.maxX + spacing, y: center - 65 - commonHeight / 2, width: dataWidth, height: commonHeight)
+        detector = CGRect(x: database.minX, y: center - commonHeight / 2, width: dataWidth, height: commonHeight)
         storage = CGRect(x: database.minX, y: center + 65 - commonHeight / 2, width: dataWidth, height: commonHeight)
     }
 

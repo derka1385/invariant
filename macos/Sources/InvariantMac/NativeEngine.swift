@@ -26,6 +26,7 @@ struct WorkspaceMember: Decodable, Identifiable {
     let presence: Presence
     let owner: Bool
     let you: Bool
+    var deviceName: String?
 }
 
 struct WorkspaceFile: Decodable, Identifiable {
@@ -48,13 +49,18 @@ struct SyncEvent: Decodable, Identifiable {
     let policyRule: String?
     let detectorVerdict: String?
     let latency: Int?
+    var detectorModel: String?
+
+    var detectorAsked: Bool {
+        ["safe", "risky", "unknown", "error"].contains(detectorVerdict ?? "")
+    }
 
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
     var committed: Bool { decision == "allow" && ["ok", "merged", "published"].contains(outcome) }
     var kind: Decision? { Decision(rawValue: decision) }
     var title: String {
         switch decision {
-        case "allow": committed ? "Synchronisé" : "Non confirmé"
+        case "allow": committed ? "Publié par l’hôte" : "Publication non confirmée"
         case "review": "Retenu pour revue"
         case "block": "Bloqué"
         default: "État inconnu"
@@ -117,16 +123,75 @@ struct WorkspaceDetails: Decodable {
     let events: [SyncEvent]
     var tracking: WorkspaceTracking?
     var reviewOnly: Bool?
+    var prolog: Bool?
+    var detectorLocation: String?
     var unreachable: Bool?
+
+    var detectorTitle: String {
+        if mock { return "Simulation" }
+        guard online else { return "État non vérifié" }
+        switch detectorLocation {
+        case "local": return "Adaptateur local"
+        case "external": return "Service externe"
+        case "unknown": return "Destination non vérifiée"
+        default: return "Aucun service configuré"
+        }
+    }
 
     var gateTitle: String {
         switch gate {
-        case "ready": mock ? "Prêt · simulé" : "Prêt"
-        case "stopped": "En pause"
-        case "check": "Service à vérifier"
-        default: "Indisponible"
+        case "ready":
+            if mock { return "Service simulé" }
+            if reviewOnly == true { return "Revue humaine" }
+            return prolog == true ? "Prolog accessible" : "Service accessible"
+        case "stopped": return "En pause"
+        case "unauthorized": return "Accès au service refusé"
+        case "check": return "Service à vérifier"
+        default: return "Indisponible"
         }
     }
+}
+
+enum TransitMode: String, CaseIterable, Identifiable, Decodable {
+    case live, calm, paused
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .live: "Direct"
+        case .calm: "Après les éditions"
+        case .paused: "En pause"
+        }
+    }
+}
+
+struct WorkspaceTransit: Decodable {
+    struct Issue: Decodable {
+        let path: String
+        let message: String
+    }
+
+    struct Transfer: Decodable {
+        let direction: String
+        let paths: [String]
+    }
+
+    let mode: TransitMode
+    let online: Bool
+    let available: Bool
+    let transfer: Transfer?
+    let deletionHold: Bool
+    let pending: [String]
+    let conflicts: [String]
+    let errors: [Issue]
+    let journal: [String]
+}
+
+struct DetectorSettings: Decodable {
+    let available: Bool
+    let ready: Bool?
+    let persistent: Bool?
+    let model_version: String?
+    let max_new_tokens: Int?
 }
 
 enum WorkspaceMode: String, Identifiable {
@@ -289,13 +354,14 @@ final class WorkspaceModel {
                     details = WorkspaceDetails(
                         online: false, manager: true, monitoringAvailable: false, mock: previous.mock, gate: "unavailable",
                         members: previous.members.map {
-                            WorkspaceMember(id: $0.id, name: $0.name, presence: .unknown, owner: $0.owner, you: $0.you)
+                            WorkspaceMember(id: $0.id, name: $0.name, presence: .unknown, owner: $0.owner, you: $0.you,
+                                            deviceName: $0.deviceName)
                         },
                         events: previous.events,
                         tracking: previous.tracking.map {
                             WorkspaceTracking(requests: $0.requests.filter { !$0.inProgress }, storage: $0.storage, retained: $0.retained)
                         },
-                        reviewOnly: previous.reviewOnly
+                        reviewOnly: previous.reviewOnly, detectorLocation: previous.detectorLocation
                     )
                 } else {
                     details = result
@@ -386,6 +452,24 @@ final class WorkspaceModel {
         guard let selected, !demo else { throw BridgeError("Choisis un espace connecté.") }
         let result: Invite = try await engine.request("invite", ["id": selected.id])
         return result.invitation
+    }
+
+    func transit(for id: String, mode: TransitMode? = nil, confirmed: Bool = false) async throws -> WorkspaceTransit {
+        guard selected?.id == id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        if let mode {
+            return try await engine.request("transitMode", ["id": id, "mode": mode.rawValue, "confirmed": String(confirmed)])
+        }
+        return try await engine.request("transit", ["id": id])
+    }
+
+    func detectorSettings(for id: String, budget: Int? = nil) async throws -> DetectorSettings {
+        guard selected?.id == id, !demo, details?.manager == true else {
+            throw BridgeError("Les réglages nécessitent un espace ouvert avec le rôle responsable.")
+        }
+        if let budget {
+            return try await engine.request("detectorBudget", ["id": id, "budget": String(budget)])
+        }
+        return try await engine.request("detectorSettings", ["id": id])
     }
 
     func securityOverview(for id: String) async throws -> Overview {

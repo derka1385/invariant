@@ -3,15 +3,18 @@ import SwiftUI
 
 struct WorkspaceView: View {
     private enum Section: String, CaseIterable {
+        case overview = "Vue d’ensemble"
+        case transit = "Transferts"
         case access = "Fichiers et accès"
-        case activity = "Suivi de l’espace"
+        case activity = "Journal réseau"
         case review = "Modifications"
     }
 
     @Environment(\.openWindow) private var openWindow
     @State private var model = WorkspaceModel()
     @State private var setup: WorkspaceMode?
-    @State private var section = Section.access
+    @State private var section = Section.overview
+    @State private var showsIT = false
     @State private var inviteMessage: String?
     @State private var copyingInvite = false
 
@@ -36,8 +39,13 @@ struct WorkspaceView: View {
         .sheet(item: $setup) { mode in
             WorkspaceSetup(mode: mode) { mode, name, parent, invitation in
                 try await model.connect(mode: mode, name: name, parent: parent, invitation: invitation)
-                section = .access
+                section = .overview
                 inviteMessage = nil
+            }
+        }
+        .sheet(isPresented: $showsIT) {
+            if let space = model.selected {
+                DetectorSettingsView(model: model, space: space)
             }
         }
         .task {
@@ -57,7 +65,7 @@ struct WorkspaceView: View {
                 if model.selected != nil {
                     Button("Mes espaces", systemImage: "chevron.left") {
                         model.showSpaces()
-                        section = .access
+                        section = .overview
                         inviteMessage = nil
                     }
                     .buttonStyle(.borderless)
@@ -153,7 +161,7 @@ struct WorkspaceView: View {
                     Spacer()
                     Button("Explorer le suivi", systemImage: "arrow.up.right") {
                         model.openDemo()
-                        section = .activity
+                        section = .overview
                     }
                     .buttonStyle(.borderless)
                     .help("Ouvre la démonstration manager avec des données d’exemple")
@@ -169,7 +177,7 @@ struct WorkspaceView: View {
                     VStack(spacing: 0) {
                         ForEach(model.spaces) { space in
                             Button {
-                                section = .access
+                                section = .overview
                                 inviteMessage = nil
                                 Task { await model.open(space) }
                             } label: {
@@ -207,6 +215,9 @@ struct WorkspaceView: View {
                         Label(details.online ? "Hôte accessible" : "Hôte hors ligne",
                               systemImage: details.online ? "checkmark.circle" : "circle")
                         Text(details.manager ? "Responsable de l’espace" : "Membre de l’espace")
+                        if details.online {
+                            Label(details.gateTitle, systemImage: "checkmark.shield")
+                        }
                     }
                     .font(.callout).foregroundStyle(Brand.muted)
                 } else {
@@ -216,6 +227,8 @@ struct WorkspaceView: View {
             }
 
             HStack(spacing: 4) {
+                navigation(.overview)
+                navigation(.transit)
                 navigation(.access)
                 if model.details?.manager == true {
                     navigation(.activity)
@@ -224,6 +237,11 @@ struct WorkspaceView: View {
                     navigation(.review)
                 }
                 Spacer()
+                if model.details?.manager == true && !model.demo {
+                    Button("Réglages IT", systemImage: "gearshape") { showsIT = true }
+                        .buttonStyle(.borderless)
+                        .padding(.leading, 7)
+                }
             }
             .overlay(alignment: .bottom) {
                 Rectangle().fill(Brand.rule).frame(height: 1).allowsHitTesting(false)
@@ -231,11 +249,24 @@ struct WorkspaceView: View {
             if let inviteMessage { notice(inviteMessage, icon: "link") }
             if let error = model.error { notice(error, icon: "exclamationmark.triangle") }
             if let details = model.details, details.online, details.gate != "ready", !model.demo {
-                notice("Le contrôle de synchronisation est indisponible ou en pause. L’équipe garde la dernière version publiée.", icon: "exclamationmark.shield")
+                let message = details.gate == "unauthorized"
+                    ? "Vérifie le jeton du service de décision sur le Mac hôte. L’équipe garde la dernière version publiée."
+                    : "L’équipe garde la dernière version publiée pendant l’interruption du contrôle."
+                notice(message, icon: "exclamationmark.shield")
             }
 
             Group {
                 switch section {
+                case .overview:
+                    if let details = model.details {
+                        WorkspaceOverview(details: details, isDemo: model.demo, snapshotDate: model.lastLiveSnapshot,
+                                          showTransfers: { section = .transit }, showActivity: { section = .activity })
+                    } else {
+                        ProgressView("Lecture de l’espace…").controlSize(.small)
+                    }
+                case .transit:
+                    WorkspaceTransitView(model: model, space: space, showReview: { section = .review })
+                        .id(space.id)
                 case .activity:
                     if let details = model.details, details.manager {
                         ManagerView(details: details, isDemo: model.demo, snapshotDate: model.lastLiveSnapshot)
@@ -251,7 +282,7 @@ struct WorkspaceView: View {
             .padding(.top, 4)
         }
         .onChange(of: model.details?.manager) { _, isManager in
-            if isManager == false && section == .activity { section = .access }
+            if isManager == false && section == .activity { section = .overview }
         }
     }
 

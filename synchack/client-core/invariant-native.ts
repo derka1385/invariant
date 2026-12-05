@@ -169,6 +169,14 @@ async function action(method: string, obj: Record<string, unknown>) {
     case 'projects': return { projects: projects() }
     case 'details': return details(workspace(obj))
     case 'workspaceSecurity': return call(workspace(obj), 'GET', '/security')
+    case 'workspacePolicy': return call(workspace(obj), 'GET', '/security/policy')
+    case 'workspacePolicyPreview':
+    case 'workspacePolicyActivate':
+    case 'workspacePolicyRevoke': {
+      const step = method === 'workspacePolicyPreview' ? 'preview' : method === 'workspacePolicyActivate' ? 'activate' : 'revoke'
+      const { id: _id, ...body } = obj
+      return call(workspace(obj), 'POST', `/security/policy/${step}`, body)
+    }
     case 'workspaceApprove':
     case 'workspaceReject': {
       const path = method === 'workspaceApprove' ? '/security/approve' : '/security/reject'
@@ -213,10 +221,11 @@ async function action(method: string, obj: Record<string, unknown>) {
 
 async function input(req: IncomingMessage): Promise<Record<string, unknown>> {
   const data: Buffer[] = []
+  const limit = req.url?.startsWith('/workspacePolicy') ? 128 * 1024 : 16_384
   let size = 0
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length
-    if (size > 16_384) throw new Error('The request is too large.')
+    if (size > limit) throw new Error('The request is too large.')
     data.push(chunk)
   }
   const parsed = JSON.parse(Buffer.concat(data).toString())

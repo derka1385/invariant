@@ -13,6 +13,7 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { HASH_RE, MAX_FILE, lanAddresses, type Member, type ServerMsg, type WorkspaceRequest, type WorkspaceRequestKind, type WorkspaceTracking } from '../shared/protocol.ts'
 import { Store, WORKSPACE_REQUEST_LIMIT, randomId, type Device } from './store.ts'
 import { Gate, type Decide, type DeletionGuard, type EvaluationMode } from './gate.ts'
+import { hasManagedPolicies } from './policy-builder.ts'
 
 class HttpError extends Error {
   status: number
@@ -106,6 +107,10 @@ export async function startServer({ port = 8787, host, serveInstaller = true, da
   }
   const pin = tls && createHash('sha256').update(new X509Certificate(tls.cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64')
   const store = new Store(dataDir, { quota })
+  if ((!decide || evaluationMode) && hasManagedPolicies(store)) {
+    store.db.close()
+    throw new Error('Workspaces with managed policies need a production INVARIANT gate.')
+  }
   const gate = decide && new Gate(store, decide, org, approvalTtl, deletionGuard, evaluationMode)
   rmSync(join(dataDir, 'blobs', 'tmp'), { recursive: true, force: true }) // uploads cut off by a restart
   let uploads = 0
@@ -317,6 +322,18 @@ export async function startServer({ port = 8787, host, serveInstaller = true, da
       return reply(res, 200, r)
     }
     // Security Center: the overview for members, the actions for the admin only (checked in the gate)
+    if (gate && !evaluationMode && (rest === '/security/policy' || rest.startsWith('/security/policy/'))) {
+      gate.policies.requireOwner(me)
+      res.setHeader('cache-control', 'no-store')
+      if (rest === '/security/policy' && req.method === 'GET') return reply(res, 200, gate.policies.overview(me))
+      if (req.method === 'POST') {
+        const body = await json(req, 128 * 1024)
+        if (!store.auth(project, bearer(req))) throw new HttpError(401, 'not a member of this project')
+        if (rest === '/security/policy/preview') return reply(res, 200, await gate.policies.preview(me, body))
+        if (rest === '/security/policy/activate') return reply(res, 200, gate.policies.activate(me, body))
+        if (rest === '/security/policy/revoke') return reply(res, 200, gate.policies.revoke(me, body))
+      }
+    }
     if (rest === '/security' && req.method === 'GET' && gate) {
       const service = probe ? await probe() : null
       if (service?.health?.agent_field === 'member_key' && service.scopes && typeof service.scopes === 'object') {
@@ -464,6 +481,7 @@ export async function startServer({ port = 8787, host, serveInstaller = true, da
   } catch (e) {
     clearInterval(beat)
     clearInterval(purger)
+    if (gate) gate.policies.close()
     store.db.close()
     throw e // e.g. EADDRINUSE: the caller decides whether that's fine
   }
@@ -482,6 +500,7 @@ export async function startServer({ port = 8787, host, serveInstaller = true, da
       wss.close()
       http.closeAllConnections()
       await new Promise(r => http.close(r))
+      if (gate) gate.policies.close()
       store.db.close()
     },
   }
@@ -645,9 +664,9 @@ async function body(req: IncomingMessage, limit: number) {
  * JSON bodies must say so. A web page can send a cross-site POST only as a "simple" request,
  * which cannot carry this content type, so pages the host visits can't join or create projects.
  */
-async function json(req: IncomingMessage) {
+async function json(req: IncomingMessage, limit = MAX_JSON) {
   if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'expected content-type: application/json')
-  const v = JSON.parse((await body(req, MAX_JSON)).toString() || '{}')
+  const v = JSON.parse((await body(req, limit)).toString() || '{}')
   if (!v || typeof v !== 'object') throw new HttpError(400, 'expected a JSON object')
   return v as Record<string, any>
 }

@@ -1,4 +1,4 @@
-// Checks the hash chain of the gated host's audit log (decisions and admin answers).
+// Checks the hash chains of decisions, admin answers and policy revisions.
 // `npm run invariant:verify-audit [data dir]`, default INVARIANT_HOME or ~/.invariant-host. Exit code 1 if a chain is broken.
 
 import { DatabaseSync } from 'node:sqlite'

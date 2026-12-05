@@ -153,6 +153,8 @@ export class Store {
     const p = this.one<{ id: string; name: string; code: string }>('select id, name, code from projects where code = ? and code_expires > ?', clean, Date.now())
     if (!p) return undefined
     const known = this.one<{ token: string }>('select token from members where project = ? and device = ?', p.id, who.device)
+    if (!known && this.owner(p.id) === who.device)
+      throw Object.assign(new Error('the owner identity can only be used by the current owner'), { status: 403 })
     if (known && (!token || sha256(token) !== known.token))
       throw Object.assign(new Error('this device has already joined this project'), { status: 409 })
     return { projectId: p.id, name: p.name, code: p.code, token: this.addMember({ ...who, project: p.id }) }

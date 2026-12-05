@@ -20,6 +20,8 @@ for item in client-core server shared package.json; do
     ditto "$engine/$item" "$runtime/$item"
 done
 ditto "$engine/node_modules/ws" "$runtime/node_modules/ws"
+install -d "$runtime/invariant-policy/policy"
+install -m 644 "$project_root/../invariant-policy/policy/policy_engine.pl" "$runtime/invariant-policy/policy/policy_engine.pl"
 film="$project_root/../landing/assets/film"
 if [[ -f "$film/invariant-macos.mp4" && -f "$film/invariant-macos.webp" ]]; then
     mkdir -p "$app/Contents/Resources/Motion"

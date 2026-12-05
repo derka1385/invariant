@@ -7,6 +7,7 @@ import { Busy, type Device, type Store, type Write } from './store.ts'
 import type { Hash, OpResult, ServerMsg } from '../shared/protocol.ts'
 import { secret } from '../shared/paths.ts'
 import { decode, isText, lcs } from '../shared/merge.ts'
+import { PolicyBuilder, POLICY_AUDIT_COLUMNS } from './policy-builder.ts'
 
 export interface DecisionRequest {
   event_id: string
@@ -35,6 +36,7 @@ export type Decide = ((req: DecisionRequest) => Promise<unknown>) & {
 interface Authorization {
   key: string
   stopRevision: number
+  policyRevision: number
 }
 
 export type Verdict = 'allow' | 'review' | 'block'
@@ -181,6 +183,7 @@ export class Gate {
   private ttl: number
   private deletions: DeletionGuard
   private readonly evaluationMode?: EvaluationMode
+  readonly policies: PolicyBuilder
 
   constructor(store: Store, decide: Decide, org = 'demo-org', ttl = APPROVAL_TTL, deletions: DeletionGuard = {
     limit: Number(process.env.INVARIANT_DELETE_LIMIT ?? 20),
@@ -203,6 +206,7 @@ export class Gate {
     this.db.exec('create table if not exists approvals (id integer primary key, project text not null, at integer not null, admin text not null, key text not null, action text not null, outcome text not null, event_id text not null)')
     this.db.exec('create table if not exists suspended (project text not null, device text not null, by text not null, at integer not null, primary key (project, device))')
     this.db.exec('create index if not exists recent_deletions on versions (project, device, at) where hash is null')
+    this.policies = new PolicyBuilder(store, row => this.append('policy_revisions', row))
     // each audit row carries sha256(previous row's chain + the row): an edited or removed row breaks the chain
     for (const table of Object.keys(AUDIT))
       if (!(this.db.prepare(`pragma table_info(${table})`).all() as { name: string }[]).some(c => c.name === 'chain')) this.db.exec(`alter table ${table} add column chain text`)
@@ -232,6 +236,13 @@ export class Gate {
         for (const j of permits) {
           j.verdict = 'block'
           j.reason = (e as Error).message
+        }
+      }
+      const current = this.policies.revision(me.project)
+      for (const j of permits) {
+        if (j.authorization?.policyRevision !== current) {
+          j.verdict = 'block'
+          j.reason = 'workspace policy changed during authorization; retry'
         }
       }
     }
@@ -290,6 +301,9 @@ export class Gate {
     if (j.verdict === 'allow') {
       try {
         await this.checkPolicy([policyVersionOf(j.response)])
+        if (j.authorization?.policyRevision !== this.policies.revision(me.project)) {
+          throw fail(409, 'workspace policy changed during authorization; retry')
+        }
       } catch (e) {
         this.record(me, w, { ...j, verdict: 'block', reason: (e as Error).message }, 'held', 'conflict_resolution')
         throw e
@@ -344,10 +358,11 @@ export class Gate {
     const row = this.db.prepare(`select coalesce(max(id), 0) as revision from approvals
       where project = ? and key in (?, ?) and action in ('stop', 'restore')`).get(who.project, who.device, EVERYONE)
     const stopRevision = Number(row!.revision)
-    if (original && (original.key !== key || original.stopRevision !== stopRevision)) {
+    const policyRevision = this.policies.revision(who.project)
+    if (original && (original.key !== key || original.stopRevision !== stopRevision || (original.policyRevision ?? 0) !== policyRevision)) {
       throw fail(409, 'INVARIANT blocked: write authorization changed; send the change again')
     }
-    return { key, stopRevision }
+    return { key, stopRevision, policyRevision }
   }
 
   private stopped(project: string, device: string) {
@@ -376,26 +391,31 @@ export class Gate {
 
   /** Reviews still waiting for an answer, one per change. With `device`, only that member's. */
   pending(project: string, device?: string): Pending[] {
+    const revision = this.policies.revision(project)
     const rows = this.db
       .prepare(`select d.*, max(d.id) from decisions d where project = ? and decision = 'review' and outcome = 'held' and at > ? and (? is null or device = ?)
         and not exists (select 1 from approvals a where a.project = d.project and a.key = d.key) group by key order by d.id desc limit 100`)
       .all(project, Date.now() - this.ttl, device ?? null, device ?? null) as unknown as Row[]
-    return rows.map(r => ({
-      event: r.event_id,
-      group: r.grp,
-      at: r.at,
-      expires: r.at + this.ttl,
-      member: r.member,
-      device: r.device,
-      path: r.path,
-      version: r.base_version,
-      from: r.previous,
-      to: r.hash,
-      reason: r.reason,
-      approvable: !!r.approvable,
-      response: JSON.parse(r.response ?? 'null'),
-      diff: this.diff(project, r.previous, r.hash),
-    }))
+    return rows.map(r => {
+      const response = JSON.parse(r.response ?? 'null')
+      const current = (response?.host_authorization?.policyRevision ?? 0) === revision
+      return {
+        event: r.event_id,
+        group: r.grp,
+        at: r.at,
+        expires: r.at + this.ttl,
+        member: r.member,
+        device: r.device,
+        path: r.path,
+        version: r.base_version,
+        from: r.previous,
+        to: r.hash,
+        reason: current ? r.reason : 'La politique a changé. L’auteur doit renvoyer la modification.',
+        approvable: !!r.approvable && current,
+        response,
+        diff: this.diff(project, r.previous, r.hash),
+      }
+    })
   }
 
   /** The change(s) answered together with `event`: itself, or both halves of a rename. */
@@ -419,7 +439,6 @@ export class Gate {
   async approve(me: Device, event: string): Promise<ServerMsg[]> {
     const items = this.reviewOf(me, event)
     const consume = (outcome: string) => items.forEach(p => this.logApproval(me, keyOf(p.device, p), 'approve', outcome, p.event))
-    if (!items.every(p => p.approvable)) throw fail(409, 'this change conflicts with another one and cannot be approved; resolve the conflict instead')
     const versions: string[] = []
     const authors = items.map(p => {
       const author = { project: me.project, device: p.device, name: p.member, deviceName: '' }
@@ -427,8 +446,9 @@ export class Gate {
       if (!original) throw fail(409, 'the review predates the authorization check; send the change again')
       return { p, author, authorization: this.mayWrite(author, original) }
     })
+    if (!items.every(p => p.approvable)) throw fail(409, 'this change conflicts with another one and cannot be approved; resolve the conflict instead')
     for (const { p, author, authorization } of authors) {
-      const fresh = await this.ask(author, p, p.diff, 'sync', authorization.key).catch(() => null)
+      const fresh = await this.ask(author, p, p.diff, 'sync', authorization).catch(() => null)
       // no answer is not a refusal: the review stays pending and can be tried again
       if (!fresh || !wellFormed(fresh.answer, fresh.event)) throw fail(503, 'the security service did not answer; nothing was published')
       const now = fresh.answer as any
@@ -509,22 +529,39 @@ export class Gate {
     return purged
   }
 
-  private async ask(me: Device, w: Change, diff: string | null, source: 'sync' | 'conflict_resolution', key: string) {
+  private async ask(me: Device, w: Change, diff: string | null, source: 'sync' | 'conflict_resolution', authorization: Authorization) {
     const event = randomUUID()
+    const operation = w.to === null ? 'delete' : w.from === null ? 'create' : 'modify'
+    const pathKey = w.path.normalize('NFC').toLowerCase()
+    const managed = await this.policies.decide(me.project, authorization.policyRevision, authorization.key, operation, pathKey)
+    if (managed?.decision === 'deny') {
+      return { event, answer: {
+        event_id: event, decision: 'block', reason: `workspace policy: ${managed.reasons.join(', ')}`,
+        policy_version: `workspace-${authorization.policyRevision}`, policy: { verdict: 'deny', rule_ids: managed.reasons },
+        detector: { verdict: 'not_run' }, workspace_policy: managed,
+      } }
+    }
+    this.mayWrite(me, authorization)
     const answer = await this.decide({
       event_id: event,
       org_id: this.org,
       workspace_id: this.store.projectName(me.project),
       member_id: me.name,
-      member_key: key,
-      operation: w.to === null ? 'delete' : w.from === null ? 'create' : 'modify',
+      member_key: authorization.key,
+      operation,
       path: w.path,
-      path_key: w.path.normalize('NFC').toLowerCase(),
+      path_key: pathKey,
       base_version: `v${w.version}`,
       content_sha256: w.to,
       diff,
       context: { task: null, agent_trace: null, source },
     })
+    if (managed && answer && typeof answer === 'object') {
+      const review = managed.decision === 'review_required' && read(answer, event, this.evaluationMode).verdict === 'allow'
+      return { event, answer: { ...answer, workspace_policy: managed, ...(review && {
+        decision: 'review', reason: `workspace policy: ${managed.reasons.join(', ')}`,
+      }) } }
+    }
     return { event, answer }
   }
 
@@ -536,7 +573,7 @@ export class Gate {
       // secrets are never sent to a detector, and never shared
       if (secret(w.path)) return done('block', 'secret files are never shared')
       const diff = this.diff(me.project, w.from, w.to)
-      const { event, answer } = await this.ask(me, w, diff, source, authorization.key)
+      const { event, answer } = await this.ask(me, w, diff, source, authorization)
       const { verdict, reason } = read(answer, event, this.evaluationMode)
       // content nobody can inspect never publishes by itself
       if (verdict === 'allow' && diff === null) return done('review', 'binary or oversized content needs a human', answer, event, authorization)
@@ -581,6 +618,7 @@ export class Gate {
 const AUDIT = {
   decisions: ['project', 'at', 'device', 'member', 'path', 'base_version', 'previous', 'hash', 'event_id', 'decision', 'reason', 'response', 'outcome', 'key', 'grp', 'approvable'],
   approvals: ['project', 'at', 'admin', 'key', 'action', 'outcome', 'event_id'],
+  policy_revisions: POLICY_AUDIT_COLUMNS,
 } as const
 const link = (prev: string, row: unknown[]) => createHash('sha256').update(`${prev}\n${JSON.stringify(row)}`).digest('hex')
 
@@ -592,6 +630,7 @@ const link = (prev: string, row: unknown[]) => createHash('sha256').update(`${pr
 export function verifyAudit(db: DatabaseSync) {
   const out: { table: string; project: string; rows: number; unchained: number; head: string; broken: number | null }[] = []
   for (const [table, cols] of Object.entries(AUDIT)) {
+    if (table === 'policy_revisions' && !db.prepare("select 1 from sqlite_master where type = 'table' and name = 'policy_revisions'").get()) continue
     const rows = db.prepare(`select id, ${cols.join(', ')}, chain from ${table} order by id`).all() as Record<string, SQLInputValue>[]
     const byProject = new Map<string, typeof out[number] & { prev: string }>()
     for (const r of rows) {

@@ -64,6 +64,18 @@ The first command writes `~/.invariant-admin.json` (an admin token, mode 0600, n
 The app lists decisions, approves or rejects reviews, stops one member's writes or all writes, and
 shows whether the decision service is a mock. Quit an older copy of the app before opening the new one.
 
+## Visual Policy Builder
+
+Open a hosted workspace as its owner and choose **Politiques**. Create a team from the workspace roster or assign a rule to an individual member. Start from a template and choose create, modify or delete, an exact file or directory scope, and an effect. Choose **Tout l’espace** explicitly for a workspace-wide rule. A path protection applies to all members inside that scope.
+
+Use **Vérifier et prévisualiser** to check the draft. The preview loads the generated facts in Bhavik’s Prolog engine and can simulate one operation. Activate the checked draft to publish a new revision. Reload or reopen the builder to edit that revision. Revocation creates a revision that blocks publication until a replacement is activated. Each lifecycle change is recorded with its author, timestamp and digest in the host’s hash-chained audit log.
+
+An active workspace policy blocks unmatched operations. A narrower restriction can tighten a broader rule. Opposing effects at the same scope or an exception that a stronger ancestor would make impossible are rejected. The workspace policy can add a refusal or a review requirement to the existing publication gate. Automatic publication still needs the applicable base policy and a safe detector. A new workspace revision invalidates pending publication decisions and reviews from the previous revision.
+
+The host needs SWI-Prolog on `PATH` or at `INVARIANT_SWIPL`. The macOS package contains the trusted engine source. On macOS, `brew install swi-prolog` provides the runtime. Team membership and rules belong to a single workspace. The builder uses case-insensitive, portable relative paths and controls future synchronization writes. Existing copies and read access are outside the publication policy.
+
+With SWI-Prolog installed, run `node --test test/policy-builder.test.ts` from `synchack/` for the policy lifecycle regressions.
+
 ## Real decision service
 
 `policy/` holds a draft Prolog decision service (to be validated by Bhavik) and `agentdog/` an AgentDoG

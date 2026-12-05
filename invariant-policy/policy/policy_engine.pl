@@ -90,6 +90,9 @@ mutating_op(Op) :- Op \== read.
      human_stop(Ws, all).                      a human pressed stop for the whole workspace
      human_stop(Ws, Agent).                    ...or for one agent
      safe_symlink(Ws, Components).             symlink explicitly marked safe by a human
+     managed_workspace(Ws).                    generated workspace publication rules
+     publication_rule(Agent, Ws, Op, Kind, Components, Effect).
+     publication_protection(Ws, Kind, Components, Effect).
 
    Components are lists of strings, e.g. ["frontend","app.js"].
 */
@@ -110,6 +113,14 @@ fact_shape(secret_name(N))              :- string(N).
 fact_shape(secret_suffix(N))            :- string(N).
 fact_shape(human_stop(W,X))             :- atom(W), atom(X).
 fact_shape(safe_symlink(W,P))           :- atom(W), fact_path(P).
+fact_shape(managed_workspace(W))       :- atom(W).
+fact_shape(publication_rule(A,W,Op,K,P,E)) :- atom(A), atom(W), known_op(Op), mutating_op(Op),
+                                            publication_path(K,P), memberchk(E,[allow,review,deny]).
+fact_shape(publication_protection(W,K,P,E)) :- atom(W), publication_path(K,P), P \== [],
+                                              memberchk(E,[review,deny]).
+
+publication_path(file, P) :- fact_path(P), P \== [].
+publication_path(directory, P) :- fact_path(P).
 
 fact_path(P) :- is_list(P), maplist(valid_component, P).
 
@@ -198,7 +209,7 @@ decide_(Req, Decision) :-
         sort(Hard0, Hard),
         (   Hard \== []
         ->  Decision = deny(Hard)
-        ;   findall(R, (member(T, Targets), needs_review(Op, Ws, T, R)), Rev0),
+        ;   findall(R, (member(T, Targets), needs_review(Agent, Op, Ws, T, R)), Rev0),
             sort(Rev0, Rev),
             (   Rev \== []
             ->  Decision = review_required(Rev)
@@ -235,6 +246,10 @@ base_failure(_, W, _, Ts, unsafe_symlink)      :- member(T, Ts),
 %   Component-wise scope check. Mutating ops must target something strictly
 %   inside the scope (so an agent cannot delete or rename its whole scope).
 in_scope(A, W, Op, target(P, _, _)) :-
+    t(managed_workspace(W)), !,
+    t(publication_rule(A,W,Op,K,S,_)),
+    publication_match(W,K,S,P).
+in_scope(A, W, Op, target(P, _, _)) :-
     t(scope(A, W, S)),
     norm_path(W, S, NS),
     norm_path(W, P, NP),
@@ -261,6 +276,10 @@ hard_deny(A, W, Op, target(P,_,_), other_agents_instructions) :-
 hard_deny(_, W, Op, target(P,_,_), protected_no_review) :-
     mutating_op(Op),
     t(protected(W, PP, never)), path_within(W, PP, P).
+hard_deny(A, W, Op, target(P,_,_), publication_forbidden) :-
+    t(publication_rule(A,W,Op,K,S,deny)), publication_match(W,K,S,P).
+hard_deny(_, W, Op, target(P,_,_), protected_no_review) :-
+    mutating_op(Op), t(publication_protection(W,K,S,deny)), publication_match(W,K,S,P).
 
 secret_like(Name) :-
     string_lower(Name, L),
@@ -274,12 +293,16 @@ secret_like(Name) :-
    Agents editing their OWN instruction file also need review.
    ------------------------------------------------------------------ */
 
-needs_review(Op, W, target(P,_,_), protected_file) :-
+needs_review(_, Op, W, target(P,_,_), protected_file) :-
     mutating_op(Op),
     t(protected(W, PP, review)), path_within(W, PP, P).
-needs_review(Op, W, target(P,_,_), own_instructions) :-
+needs_review(_, Op, W, target(P,_,_), own_instructions) :-
     mutating_op(Op),
     t(instruction_file(W, IP, _)), same_path(W, IP, P).
+needs_review(A, Op, W, target(P,_,_), publication_review) :-
+    t(publication_rule(A,W,Op,K,S,review)), publication_match(W,K,S,P).
+needs_review(_, Op, W, target(P,_,_), protected_file) :-
+    mutating_op(Op), t(publication_protection(W,K,S,review)), publication_match(W,K,S,P).
 
 /* ------------------------------------------------------------------
    Paths
@@ -292,6 +315,9 @@ norm_path(W, P, N) :-
     ).
 
 same_path(W, A, B) :- norm_path(W, A, N), norm_path(W, B, N).
+
+publication_match(W, file, Scope, P) :- same_path(W, Scope, P).
+publication_match(W, directory, Scope, P) :- path_within(W, Scope, P).
 
 path_within(W, Prefix, P) :-          % Prefix is P or an ancestor dir of P
     norm_path(W, Prefix, NPre),

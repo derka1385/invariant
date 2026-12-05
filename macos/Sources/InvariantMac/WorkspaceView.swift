@@ -15,6 +15,7 @@ struct WorkspaceView: View {
     @State private var setup: WorkspaceMode?
     @State private var section = Section.overview
     @State private var showsIT = false
+    @State private var showsPolicies = false
     @State private var inviteMessage: String?
     @State private var copyingInvite = false
     @Namespace private var tabs
@@ -48,6 +49,11 @@ struct WorkspaceView: View {
         .sheet(isPresented: $showsIT) {
             if let space = model.selected {
                 DetectorSettingsView(model: model, space: space)
+            }
+        }
+        .sheet(isPresented: $showsPolicies) {
+            if let space = model.selected {
+                PolicyBuilderView(model: model, space: space)
             }
         }
         .task {
@@ -85,6 +91,9 @@ struct WorkspaceView: View {
                     Button("Journal d’un hôte configuré") { openWindow(id: "activity") }
                         .buttonStyle(.borderless)
                 } else if model.details?.manager == true {
+                    Button("Politiques", systemImage: "checklist.checked") { showsPolicies = true }
+                        .buttonStyle(.bordered)
+                        .disabled(model.details?.online != true)
                     Button("Copier l’invitation", systemImage: "link", action: copyInvitation)
                         .buttonStyle(.bordered)
                         .disabled(copyingInvite || model.details?.online != true)

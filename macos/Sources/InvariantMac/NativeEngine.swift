@@ -222,6 +222,10 @@ final class NativeEngine {
     private let session = URLSession(configuration: .ephemeral)
 
     func request<Result: Decodable>(_ action: String, _ body: [String: String] = [:]) async throws -> Result {
+        try await requestJSON(action, body)
+    }
+
+    func requestJSON<Result: Decodable, Body: Encodable>(_ action: String, _ body: Body) async throws -> Result {
         let connection = try await connect()
         var target = URLComponents()
         target.scheme = "http"
@@ -477,6 +481,26 @@ final class WorkspaceModel {
     func securityOverview(for id: String) async throws -> Overview {
         guard selected?.id == id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
         return try await engine.request("workspaceSecurity", ["id": id])
+    }
+
+    func workspacePolicy(for id: String) async throws -> PolicyOverview {
+        guard selected?.id == id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        return try await engine.request("workspacePolicy", ["id": id])
+    }
+
+    func previewPolicy(_ body: PolicySubmission) async throws -> PolicyPreview {
+        guard selected?.id == body.id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        return try await engine.requestJSON("workspacePolicyPreview", body)
+    }
+
+    func activatePolicy(_ body: PolicySubmission) async throws -> PolicyOverview {
+        guard selected?.id == body.id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        return try await engine.requestJSON("workspacePolicyActivate", body)
+    }
+
+    func revokePolicy(for id: String, revision: Int) async throws -> PolicyOverview {
+        guard selected?.id == id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        return try await engine.requestJSON("workspacePolicyRevoke", PolicyRevocation(id: id, expectedRevision: revision))
     }
 
     func securityAction(_ action: String, fields: [String: String], for id: String) async throws {

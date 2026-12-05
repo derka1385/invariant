@@ -330,7 +330,7 @@ private struct RoutePulse: View {
     }
 }
 
-private struct PulseShape: Shape {
+private nonisolated struct PulseShape: Shape {
     let links: [MapCurve]
     var progress: CGFloat
 

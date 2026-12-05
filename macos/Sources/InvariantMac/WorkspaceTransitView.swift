@@ -18,8 +18,8 @@ struct WorkspaceTransitView: View {
         VStack(alignment: .leading, spacing: 17) {
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Les fichiers de ce Mac").font(.title2.weight(.medium)).accessibilityAddTraits(.isHeader)
-                    Text("Suis les envois, les réceptions et les fichiers qui demandent ton attention.")
+                    Text(tr("This Mac’s files", "Les fichiers de ce Mac", "Den här Macens filer")).font(.title2.weight(.medium)).accessibilityAddTraits(.isHeader)
+                    Text(tr("Follow uploads, downloads and files that need your attention.", "Suis les envois, les réceptions et les fichiers qui demandent ton attention.", "Följ uppladdningar, nedladdningar och filer som behöver uppmärksamhet."))
                         .font(.callout).foregroundStyle(Brand.muted)
                 }
                 Spacer()
@@ -38,7 +38,7 @@ struct WorkspaceTransitView: View {
                         Label(snapshot.mode.title, systemImage: snapshot.mode == .paused ? "pause.circle" : "arrow.clockwise")
                     }
                     .disabled(working)
-                    .help("Règle la cadence de synchronisation de ce Mac")
+                    .help(tr("Sets how often this Mac synchronises", "Règle la cadence de synchronisation de ce Mac", "Ställer in hur ofta Macen synkroniserar"))
                 }
             }
 
@@ -57,7 +57,7 @@ struct WorkspaceTransitView: View {
                 }
                 terminal(snapshot.journal)
             } else if problem == nil {
-                ProgressView("Lecture de la file de transferts…").controlSize(.small)
+                ProgressView(tr("Reading the transfer queue…", "Lecture de la file de transferts…", "Läser överföringskön…")).controlSize(.small)
             }
         }
         .task(id: space.id) {
@@ -70,52 +70,52 @@ struct WorkspaceTransitView: View {
                     } catch is CancellationError {
                         return
                     } catch {
-                        if !working && !Task.isCancelled { problem = error.localizedDescription }
+                        if !working && !Task.isCancelled { problem = describe(error) }
                     }
                 }
                 do { try await Task.sleep(for: .seconds(1)) } catch { break }
             }
         }
-        .confirmationDialog("Reprendre après les suppressions détectées ?", isPresented: Binding(
+        .confirmationDialog(tr("Resume after the detected deletions?", "Reprendre après les suppressions détectées ?", "Återuppta efter upptäckta borttagningar?"), isPresented: Binding(
             get: { confirmation != nil },
             set: { if !$0 { confirmation = nil } }
         )) {
             if let confirmation {
-                Button("Reprendre les transferts", role: .destructive) {
+                Button(tr("Resume transfers", "Reprendre les transferts", "Återuppta överföringar"), role: .destructive) {
                     changeMode(confirmation, confirmed: true)
                     self.confirmation = nil
                 }
             }
-            Button("Annuler", role: .cancel) { confirmation = nil }
+            Button(tr("Cancel", "Annuler", "Avbryt"), role: .cancel) { confirmation = nil }
         } message: {
-            Text("Les suppressions encore présentes dans ce dossier seront soumises au contrôle de synchronisation.")
+            Text(tr("Deletions still in this folder will go through the sync gate.", "Les suppressions encore présentes dans ce dossier seront soumises au contrôle de synchronisation.", "Borttagningar i mappen går genom synkgrinden."))
         }
     }
 
     private func statusBand(_ snapshot: WorkspaceTransit) -> some View {
         let paused = snapshot.mode == .paused
         let live = snapshot.available && snapshot.online && !paused
-        let title: String = if !snapshot.available { "Dossier indisponible" }
-            else if paused { "Transferts en pause" }
-            else if !snapshot.online { "Synchronisation hors ligne" }
-            else if snapshot.transfer != nil { "Transfert en cours" }
-            else { "Synchronisation active" }
+        let title: String = if !snapshot.available { tr("Folder unavailable", "Dossier indisponible", "Mappen otillgänglig") }
+            else if paused { tr("Transfers paused", "Transferts en pause", "Överföringar pausade") }
+            else if !snapshot.online { tr("Sync offline", "Synchronisation hors ligne", "Synk offline") }
+            else if snapshot.transfer != nil { tr("Transfer in progress", "Transfert en cours", "Överföring pågår") }
+            else { tr("Sync active", "Synchronisation active", "Synk aktiv") }
         return HStack(spacing: 12) {
             Image(systemName: paused ? "pause.circle.fill" : live ? "circle.fill" : "circle")
                 .foregroundStyle(live ? Color(red: 0.52, green: 0.86, blue: 0.73) : Brand.paper)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
-                Text(paused ? "La reprise rattrape les changements. Un échange déjà engagé peut se terminer."
-                            : "Ce réglage s’applique aux transferts de ce Mac.")
+                Text(paused ? tr("Resuming catches up on changes. A transfer already started may finish.", "La reprise rattrape les changements. Un échange déjà engagé peut se terminer.", "Återupptagning hämtar ikapp. En påbörjad överföring kan slutföras.")
+                            : tr("This applies to this Mac’s transfers.", "Ce réglage s’applique aux transferts de ce Mac.", "Gäller Macens överföringar."))
                     .font(.caption).foregroundStyle(Brand.paper.opacity(0.78))
             }
             Spacer()
             if !model.demo, snapshot.available, !paused {
-                Button("Mettre en pause", systemImage: "pause") { changeMode(.paused) }
+                Button(tr("Pause", "Mettre en pause", "Pausa"), systemImage: "pause") { changeMode(.paused) }
                     .buttonStyle(.bordered).tint(Brand.paper).disabled(working)
             } else if !model.demo, snapshot.available {
-                Button("Reprendre", systemImage: "play") {
+                Button(tr("Resume", "Reprendre", "Återuppta"), systemImage: "play") {
                     if snapshot.deletionHold { confirmation = .live }
                     else { changeMode(.live) }
                 }
@@ -124,12 +124,12 @@ struct WorkspaceTransitView: View {
         }
         .padding(16)
         .foregroundStyle(Brand.paper)
-        .background(Brand.hero, in: RoundedRectangle(cornerRadius: 12))
+        .background(Brand.hero, in: RoundedRectangle(cornerRadius: Space.radius))
     }
 
     private func activity(_ snapshot: WorkspaceTransit) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("File de transferts")
+            Text(tr("Transfer queue", "File de transferts", "Överföringskö"))
                 .font(.headline).accessibilityAddTraits(.isHeader)
                 .padding(14)
             if let transfer = snapshot.transfer {
@@ -139,8 +139,8 @@ struct WorkspaceTransitView: View {
             transferRows(snapshot.conflicts, status: .conflict)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.rule).allowsHitTesting(false) }
+        .background(Brand.surface, in: RoundedRectangle(cornerRadius: Space.radius))
+        .overlay { RoundedRectangle(cornerRadius: Space.radius).strokeBorder(Brand.rule).allowsHitTesting(false) }
     }
 
     private func transferRows(_ paths: [String], status: TransferStatus) -> some View {
@@ -171,10 +171,10 @@ struct WorkspaceTransitView: View {
     private func attention(_ issues: [WorkspaceTransit.Issue]) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label("À vérifier", systemImage: "exclamationmark.circle").font(.headline)
+                Label(tr("Needs review", "À vérifier", "Granskas"), systemImage: "exclamationmark.circle").font(.headline)
                 Spacer()
                 if !model.demo {
-                    Button("Ouvrir les modifications", systemImage: "arrow.up.right", action: showReview).buttonStyle(.borderless)
+                    Button(tr("Open changes", "Ouvrir les modifications", "Öppna ändringar"), systemImage: "arrow.up.right", action: showReview).buttonStyle(.borderless)
                 }
             }
             ForEach(issues, id: \.path) { issue in
@@ -182,7 +182,7 @@ struct WorkspaceTransitView: View {
                     Text(issue.message).font(.callout).foregroundStyle(Brand.muted)
                         .textSelection(.enabled).padding(.bottom, 6)
                 } label: {
-                    Label(issue.path.isEmpty ? "Synchronisation" : issue.path, systemImage: "exclamationmark.circle")
+                    Label(issue.path.isEmpty ? tr("Synchronisation", "Synchronisation", "Synkronisering") : issue.path, systemImage: "exclamationmark.circle")
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Brand.status(.review).foreground)
                 }
@@ -190,19 +190,19 @@ struct WorkspaceTransitView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 12))
+        .background(Brand.surface, in: RoundedRectangle(cornerRadius: Space.radius))
     }
 
     private func terminal(_ lines: [String]) -> some View {
         let visible = journalEntries(lines).prefix(journalExpanded ? 40 : 9)
 
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Journal de ce Mac").font(.headline).accessibilityAddTraits(.isHeader)
+            Text(tr("This Mac’s journal", "Journal de ce Mac", "Macens journal")).font(.headline).accessibilityAddTraits(.isHeader)
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.white.opacity(0.08))
             VStack(alignment: .leading, spacing: 8) {
                 if lines.isEmpty {
-                    Text("Les premiers transferts apparaîtront ici.")
+                    Text(tr("The first transfers will appear here.", "Les premiers transferts apparaîtront ici.", "De första överföringarna visas här."))
                         .font(.callout)
                         .foregroundStyle(Brand.paper.opacity(0.78))
                 }
@@ -214,7 +214,7 @@ struct WorkspaceTransitView: View {
                         ))
                 }
                 if lines.count > 9 {
-                    Button(journalExpanded ? "Voir moins" : "Afficher toutes les lignes") { journalExpanded.toggle() }
+                    Button(journalExpanded ? tr("Show less", "Voir moins", "Visa mindre") : tr("Show all lines", "Afficher toutes les lignes", "Visa alla rader")) { journalExpanded.toggle() }
                         .buttonStyle(.borderless).tint(Brand.paper)
                 }
             }
@@ -224,8 +224,8 @@ struct WorkspaceTransitView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Brand.paper)
-        .background(Brand.hero, in: RoundedRectangle(cornerRadius: 12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(Brand.hero, in: RoundedRectangle(cornerRadius: Space.radius))
+        .clipShape(RoundedRectangle(cornerRadius: Space.radius))
     }
 
     private func journalEntries(_ lines: [String]) -> [JournalEntry] {
@@ -251,7 +251,7 @@ struct WorkspaceTransitView: View {
         Task {
             defer { working = false }
             do { snapshot = try await model.transit(for: space.id, mode: mode, confirmed: confirmed) }
-            catch { problem = error.localizedDescription }
+            catch { problem = describe(error) }
         }
     }
 }
@@ -261,10 +261,10 @@ private enum TransferStatus {
 
     var title: String {
         switch self {
-        case .sending: "Envoi ou validation"
-        case .receiving: "Réception"
-        case .pending: "En attente"
-        case .conflict: "En conflit"
+        case .sending: tr("Upload or check", "Envoi ou validation", "Uppladdning eller kontroll")
+        case .receiving: tr("Download", "Réception", "Mottagning")
+        case .pending: tr("Waiting", "En attente", "Väntar")
+        case .conflict: tr("In conflict", "En conflit", "I konflikt")
         }
     }
 

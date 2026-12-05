@@ -89,7 +89,7 @@ struct DecisionDetail: View {
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(Brand.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("Motif du contrôle initial")
+            Text(tr("Reason from the first check", "Motif du contrôle initial", "Motivering från första kontrollen"))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Brand.muted)
             Text(event.reason)
@@ -103,7 +103,7 @@ struct DecisionDetail: View {
         VStack(alignment: .leading, spacing: 12) {
             if let diff = pending.diff {
                 ScrollView {
-                    Text(diff.isEmpty ? AttributedString("Aucune ligne modifiée") : colored(diff))
+                    Text(diff.isEmpty ? AttributedString(tr("No line changed", "Aucune ligne modifiée", "Inga rader ändrade")) : colored(diff))
                         .font(.system(.callout, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,41 +112,42 @@ struct DecisionDetail: View {
                 .frame(minHeight: 54, maxHeight: 156)
                 .fixedSize(horizontal: false, vertical: true)
                 .background(Brand.surface, in: RoundedRectangle(cornerRadius: 7))
-                .accessibilityLabel("Contenu proposé")
+                .accessibilityLabel(tr("Proposed content", "Contenu proposé", "Föreslaget innehåll"))
             } else {
-                Label("Ce contenu ne peut pas être affiché ici. Vérifie-le sur le Mac de l’auteur avant de l’approuver.", systemImage: "eye.slash")
+                Label(tr("This content cannot be shown here. Check it on the author’s Mac before approving.", "Ce contenu ne peut pas être affiché ici. Vérifie-le sur le Mac de l’auteur avant de l’approuver.", "Innehållet kan inte visas här. Kontrollera det på upphovspersonens Mac innan du godkänner."), systemImage: "eye.slash")
                     .foregroundStyle(Brand.muted)
             }
 
             if host.overview?.admin != true {
-                Text("Le responsable de l’espace peut répondre à cette demande.")
+                Text(tr("The workspace owner can answer this request.", "Le responsable de l’espace peut répondre à cette demande.", "Arbetsytans ägare kan besvara begäran."))
                     .foregroundStyle(Brand.muted)
             } else {
                 if event.groupSize > 1 {
-                    Text("Ta décision s’applique aux deux opérations du renommage.")
+                    Text(tr("Your decision applies to both operations of the rename.", "Ta décision s’applique aux deux opérations du renommage.", "Ditt beslut gäller båda delarna av namnbytet."))
                         .foregroundStyle(Brand.muted)
                 }
                 if !pending.approvable {
-                    Text("Cette modification est en conflit. Résous le conflit avant de l’approuver.")
+                    Text(tr("This change is in conflict. Resolve the conflict before approving it.", "Cette modification est en conflit. Résous le conflit avant de l’approuver.", "Ändringen är i konflikt. Lös konflikten innan du godkänner."))
                         .foregroundStyle(Brand.muted)
                 }
                 HStack(spacing: 10) {
-                    Button("Approuver et publier") { confirmApprove = true }
+                    Button(tr("Approve and publish", "Approuver et publier", "Godkänn och publicera")) { confirmApprove = true }
                         .buttonStyle(.borderedProminent)
                         .disabled(!pending.approvable || host.busy || host.problem != nil)
-                    Button("Rejeter", role: .destructive) { Task { await host.reject(pending.event) } }
+                    Button(tr("Reject", "Rejeter", "Avvisa"), role: .destructive) { Task { await host.reject(pending.event) } }
                         .disabled(host.busy || host.problem != nil)
                     Spacer()
-                    Text("Expire à \(Date(timeIntervalSince1970: pending.expires / 1000), format: .dateTime.hour().minute())")
+                    Text(tr("Expires at ", "Expire à ", "Går ut ") + Date(timeIntervalSince1970: pending.expires / 1000).formatted(.dateTime.hour().minute()))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Brand.muted)
                 }
             }
         }
-        .confirmationDialog("Publier \(event.fileName) pour tous les membres ?", isPresented: $confirmApprove) {
-            Button("Approuver et publier") { Task { await host.approve(pending.event) } }
+        .confirmationDialog(tr("Publish \(event.fileName) to every member?", "Publier \(event.fileName) pour tous les membres ?", "Publicera \(event.fileName) för alla medlemmar?"), isPresented: $confirmApprove) {
+            Button(tr("Approve and publish", "Approuver et publier", "Godkänn och publicera")) { Task { await host.approve(pending.event) } }
+            Button(tr("Cancel", "Annuler", "Avbryt"), role: .cancel) {}
         } message: {
-            Text("La modification de \(event.actor) sera envoyée aux dossiers des membres.")
+            Text(tr("\(event.actor)’s change will be sent to every member’s folder.", "La modification de \(event.actor) sera envoyée aux dossiers des membres.", "Ändringen från \(event.actor) skickas till medlemmarnas mappar."))
         }
     }
 
@@ -164,8 +165,8 @@ struct DecisionDetail: View {
 
     private var evidence: some View {
         HStack(alignment: .top, spacing: 1) {
-            evidenceField("Règle de partage", value: event.policyVerdict, note: event.policyRule)
-            evidenceField("Évaluation du risque", value: event.detectorVerdict, note: event.detectorModel)
+            evidenceField(tr("Sharing rule", "Règle de partage", "Delningsregel"), value: event.policyVerdict, note: event.policyRule)
+            evidenceField(tr("Risk assessment", "Évaluation du risque", "Riskbedömning"), value: event.detectorVerdict, note: event.detectorModel)
         }
         .padding(1)
         .background(Brand.rule)
@@ -192,15 +193,15 @@ struct DecisionDetail: View {
 
     private var context: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Text("Détails de la modification")
+            Text(tr("Change details", "Détails de la modification", "Ändringsdetaljer"))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Divider().overlay(Brand.rule)
             Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 10) {
-                contextRow("Membre", value: event.actor)
-                contextRow("Reçue", value: event.date.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
-                contextRow("Durée", value: event.latency.map { "\($0) ms" } ?? "Non renseignée")
-                contextRow("Événement", value: event.id)
+                contextRow(tr("Member", "Membre", "Medlem"), value: event.actor)
+                contextRow(tr("Received", "Reçue", "Mottagen"), value: event.date.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
+                contextRow(tr("Duration", "Durée", "Varaktighet"), value: event.latency.map { "\($0) ms" } ?? tr("Not reported", "Non renseignée", "Inte angiven"))
+                contextRow(tr("Event", "Événement", "Händelse"), value: event.id)
             }
         }
         .foregroundStyle(Brand.ink)

@@ -37,25 +37,25 @@ struct ActivityView: View {
                     .id(selected.id)
             } else {
                 ContentUnavailableView(
-                    "No change selected",
+                    tr("No change selected", "Aucune modification sélectionnée", "Ingen ändring vald"),
                     systemImage: "doc.text.magnifyingglass",
-                    description: Text("Select a change to see its decision and policy details.")
+                    description: Text(tr("Select a change to see its decision and policy details.", "Sélectionne une modification pour voir sa décision et sa règle.", "Välj en ändring för att se beslut och policydetaljer."))
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Brand.canvas)
             }
         }
         .navigationSplitViewStyle(.balanced)
-        .searchable(text: $search, placement: .toolbar, prompt: "Search activity")
-        .alert("The host refused", isPresented: Binding(get: { host.actionError != nil }, set: { if !$0 { host.actionError = nil } })) {
+        .searchable(text: $search, placement: .toolbar, prompt: tr("Search activity", "Rechercher dans l’activité", "Sök i aktivitet"))
+        .alert(tr("The host refused", "L’hôte a refusé", "Värden nekade"), isPresented: Binding(get: { host.actionError != nil }, set: { if !$0 { host.actionError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(host.actionError ?? "")
         }
-        .confirmationDialog("Stop every write in this project?", isPresented: $confirmStopAll) {
-            Button("Stop all writes", role: .destructive) { Task { await host.suspend("*", true) } }
+        .confirmationDialog(tr("Stop every write in this project?", "Arrêter toutes les écritures de ce projet ?", "Stoppa alla skrivningar i projektet?"), isPresented: $confirmStopAll) {
+            Button(tr("Stop all writes", "Arrêter toutes les écritures", "Stoppa alla skrivningar"), role: .destructive) { Task { await host.suspend("*", true) } }
         } message: {
-            Text("No change from anyone, including you, is published until you resume. People can still read.")
+            Text(tr("No change from anyone, including you, is published until you resume. People can still read.", "Aucune modification, y compris les tiennes, n’est publiée avant la reprise. La lecture reste possible.", "Inga ändringar, inte heller dina, publiceras förrän du återupptar. Läsning fungerar."))
         }
         .onChange(of: filteredEvents.map(\.id), initial: true) { _, visible in
             guard let selectedID, visible.contains(selectedID) else {
@@ -67,7 +67,7 @@ struct ActivityView: View {
 
     private var sidebar: some View {
         List(selection: $filter) {
-            Section("Decisions") {
+            Section(tr("Decisions", "Décisions", "Beslut")) {
                 ForEach(ActivityFilter.allCases) { item in
                     Label(item.title, systemImage: item.symbol)
                         .badge(count(for: item))
@@ -75,15 +75,15 @@ struct ActivityView: View {
                 }
             }
             if let overview = host.overview {
-                Section("Write access") {
+                Section(tr("Write access", "Accès en écriture", "Skrivåtkomst")) {
                     ForEach(overview.members) { member in
                         memberRow(member, overview: overview)
                     }
                     if overview.admin {
                         if overview.stopped {
-                            Button("Resume all writes") { Task { await host.suspend("*", false) } }
+                            Button(tr("Resume all writes", "Reprendre toutes les écritures", "Återuppta alla skrivningar")) { Task { await host.suspend("*", false) } }
                         } else {
-                            Button("Emergency stop", role: .destructive) { confirmStopAll = true }
+                            Button(tr("Emergency stop", "Arrêt d’urgence", "Nödstopp"), role: .destructive) { confirmStopAll = true }
                         }
                     }
                 }
@@ -107,7 +107,7 @@ struct ActivityView: View {
                     Text("INVARIANT")
                         .font(.headline)
                 }
-                Label(host.overview?.project ?? "Not connected", systemImage: "folder")
+                Label(host.overview?.project ?? tr("Not connected", "Non connecté", "Inte ansluten"), systemImage: "folder")
                     .font(.callout.weight(.medium))
                     .foregroundStyle(Brand.muted)
             }
@@ -128,12 +128,12 @@ struct ActivityView: View {
     private var activity: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(filter?.decision?.title ?? "Sync activity")
+                Text(filter?.decision?.title ?? tr("Sync activity", "Activité de synchronisation", "Synkaktivitet"))
                     .font(.system(size: 29, weight: .semibold))
                     .tracking(-0.9)
                     .foregroundStyle(Brand.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text(filteredEvents.count == 1 ? "1 change" : "\(filteredEvents.count) changes")
+                Text(filteredEvents.count == 1 ? tr("1 change", "1 modification", "1 ändring") : tr("\(filteredEvents.count) changes", "\(filteredEvents.count) modifications", "\(filteredEvents.count) ändringar"))
                     .font(.callout)
                     .foregroundStyle(Brand.muted)
             }
@@ -147,12 +147,12 @@ struct ActivityView: View {
                 banner(problem, symbol: "exclamationmark.triangle")
             }
             if host.overview?.stopped == true {
-                banner("All writes are stopped. Nothing is published.", symbol: "hand.raised")
+                banner(tr("All writes are stopped. Nothing is published.", "Toutes les écritures sont arrêtées. Rien n’est publié.", "Alla skrivningar är stoppade. Inget publiceras."), symbol: "hand.raised")
             }
 
             if filteredEvents.isEmpty {
                 if search.isEmpty {
-                    ContentUnavailableView("Nothing here yet", systemImage: "tray", description: Text("Changes checked by the host appear here."))
+                    ContentUnavailableView(tr("Nothing here yet", "Rien pour l’instant", "Inget här än"), systemImage: "tray", description: Text(tr("Changes checked by the host appear here.", "Les modifications vérifiées par l’hôte apparaissent ici.", "Ändringar som värden kontrollerat visas här.")))
                         .frame(maxHeight: .infinity)
                 } else {
                     ContentUnavailableView.search(text: search)
@@ -171,36 +171,36 @@ struct ActivityView: View {
     }
 
     private var serviceStatus: (text: String, symbol: String) {
-        guard host.problem == nil, let overview = host.overview else { return ("Host offline", "bolt.horizontal.circle") }
-        guard let health = overview.service?.health else { return ("Decision service unreachable", "exclamationmark.circle") }
-        if health.mock == true { return ("Mock decision service, no Prolog or model", "circle.dotted") }
-        return health.ready == true ? ("Decision service ready", "checkmark.circle") : ("Decision service not ready", "hourglass")
+        guard host.problem == nil, let overview = host.overview else { return (tr("Host offline", "Hôte hors ligne", "Värden offline"), "bolt.horizontal.circle") }
+        guard let health = overview.service?.health else { return (tr("Decision service unreachable", "Service de décision injoignable", "Beslutstjänsten nås inte"), "exclamationmark.circle") }
+        if health.mock == true { return (tr("Mock decision service, no Prolog or model", "Service de décision simulé, sans Prolog ni modèle", "Simulerad beslutstjänst, utan Prolog eller modell"), "circle.dotted") }
+        return health.ready == true ? (tr("Decision service ready", "Service de décision prêt", "Beslutstjänsten redo"), "checkmark.circle") : (tr("Decision service not ready", "Service de décision pas prêt", "Beslutstjänsten inte redo"), "hourglass")
     }
 
     private func memberRow(_ member: Overview.Member, overview: Overview) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(member.name)
-                Text(member.suspended ? "Writes stopped" : member.owner ? "Admin" : scope(of: member.name, in: overview))
+                Text(member.suspended ? tr("Writes stopped", "Écritures arrêtées", "Skrivningar stoppade") : member.owner ? tr("Admin", "Admin", "Admin") : scope(of: member.name, in: overview))
                     .font(.caption)
                     .foregroundStyle(member.suspended ? Brand.status(.block).foreground : Brand.muted)
             }
             Spacer(minLength: 4)
             if overview.admin && !member.owner {
-                Button(member.suspended ? "Restore" : "Stop") {
+                Button(member.suspended ? tr("Restore", "Rétablir", "Återställ") : tr("Stop", "Arrêter", "Stoppa")) {
                     Task { await host.suspend(member.device, !member.suspended) }
                 }
                 .controlSize(.small)
                 .disabled(host.busy)
-                .accessibilityLabel(member.suspended ? "Restore writes for \(member.name)" : "Stop writes by \(member.name)")
+                .accessibilityLabel(member.suspended ? tr("Restore writes for \(member.name)", "Rétablir les écritures de \(member.name)", "Återställ skrivningar för \(member.name)") : tr("Stop writes by \(member.name)", "Arrêter les écritures de \(member.name)", "Stoppa skrivningar från \(member.name)"))
             }
         }
     }
 
     private func scope(of name: String, in overview: Overview) -> String {
-        guard let scopes = overview.service?.scopes else { return "Scope unknown" }
+        guard let scopes = overview.service?.scopes else { return tr("Scope unknown", "Périmètre inconnu", "Okänd behörighet") }
         let mine = scopes[name.lowercased()] ?? scopes[name] ?? []
-        return mine.isEmpty ? "No write scope" : mine.map { $0 == "*" ? "all folders" : "\($0)/" }.joined(separator: ", ")
+        return mine.isEmpty ? tr("No write scope", "Aucun périmètre d’écriture", "Ingen skrivbehörighet") : mine.map { $0 == "*" ? tr("all folders", "tous les dossiers", "alla mappar") : "\($0)/" }.joined(separator: ", ")
     }
 
     private func banner(_ text: String, symbol: String) -> some View {

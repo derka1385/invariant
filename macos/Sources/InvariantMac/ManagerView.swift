@@ -73,9 +73,9 @@ struct ManagerView: View {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(alignment: .top, spacing: 18) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("Carte d’activité")
+                        Text(tr("Activity map", "Carte d’activité", "Aktivitetskarta"))
                             .font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                        Text("Suis les demandes de l’équipe, de leur origine à leur destination.")
+                        Text(tr("Follow the team’s requests from origin to destination.", "Suis les demandes de l’équipe, de leur origine à leur destination.", "Följ teamets förfrågningar från källa till mål."))
                             .font(.callout).foregroundStyle(Brand.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -92,9 +92,9 @@ struct ManagerView: View {
                     }
                     Spacer(minLength: 0)
                     if memberID != nil {
-                        Button("Effacer la sélection du membre", systemImage: "xmark.circle") { resetSelection() }
+                        Button(tr("Clear member selection", "Effacer la sélection du membre", "Rensa medlemsval"), systemImage: "xmark.circle") { resetSelection() }
                             .labelStyle(.iconOnly).buttonStyle(.borderless)
-                            .help("Effacer la sélection du membre")
+                            .help(tr("Clear member selection", "Effacer la sélection du membre", "Rensa medlemsval"))
                     }
                 }
             }
@@ -118,12 +118,12 @@ struct ManagerView: View {
     }
 
     private var snapshotTitle: String {
-        if isDemo { return "Démonstration" }
+        if isDemo { return tr("Demonstration", "Démonstration", "Demonstration") }
         if !details.online, let snapshotDate {
-            return "Dernier relevé à \(snapshotDate.formatted(.dateTime.hour().minute()))"
+            return tr("Last snapshot at \(snapshotDate.formatted(.dateTime.hour().minute()))", "Dernier relevé à \(snapshotDate.formatted(.dateTime.hour().minute()))", "Senaste ögonblicksbild \(snapshotDate.formatted(.dateTime.hour().minute()))")
         }
-        if !details.online { return "Hôte hors ligne" }
-        return details.tracking == nil ? "Suivi réseau indisponible" : "Relevé de l’hôte"
+        if !details.online { return tr("Host offline", "Hôte hors ligne", "Värden offline") }
+        return details.tracking == nil ? tr("Network tracking unavailable", "Suivi réseau indisponible", "Nätverksspårning otillgänglig") : tr("Host snapshot", "Relevé de l’hôte", "Värdens ögonblicksbild")
     }
 
     private var snapshotIcon: String {
@@ -133,9 +133,9 @@ struct ManagerView: View {
     }
 
     private var snapshotDescription: String {
-        if !details.online { return "L’hôte est hors ligne. Les données affichées viennent du dernier relevé." }
+        if !details.online { return tr("The host is offline. The data shown come from the last snapshot.", "L’hôte est hors ligne. Les données affichées viennent du dernier relevé.", "Värden är offline. Data kommer från senaste ögonblicksbilden.") }
         guard let tracking = details.tracking else { return snapshotTitle }
-        return "Demandes en cours et jusqu’à \(tracking.retained) dernières demandes terminées pour cet espace."
+        return tr("Requests in progress and up to \(tracking.retained) finished requests for this workspace.", "Demandes en cours et jusqu’à \(tracking.retained) dernières demandes terminées pour cet espace.", "Pågående förfrågningar och upp till \(tracking.retained) avslutade för arbetsytan.")
     }
 
     private func presenceButton(_ filter: MemberPresenceFilter) -> some View {
@@ -160,7 +160,7 @@ struct ManagerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(filter.title), \(count) membres")
+        .accessibilityLabel(tr("\(filter.title), \(count) members", "\(filter.title), \(count) membres", "\(filter.title), \(count) medlemmar"))
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -177,7 +177,7 @@ struct ManagerView: View {
                 }
                 .accessibilityElement(children: .combine)
             } else {
-                Text("Sélectionne un membre ou une ligne du journal pour examiner son activité.")
+                Text(tr("Select a member or a journal line to examine its activity.", "Sélectionne un membre ou une ligne du journal pour examiner son activité.", "Välj en medlem eller en journalrad för att granska aktiviteten."))
                     .font(.callout).foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -190,12 +190,12 @@ struct ManagerView: View {
 
     private var pagination: some View {
         HStack(spacing: 8) {
-            Button("Membres précédents", systemImage: "chevron.left") { page = currentPage - 1 }
+            Button(tr("Previous members", "Membres précédents", "Föregående medlemmar"), systemImage: "chevron.left") { page = currentPage - 1 }
                 .disabled(currentPage == 0)
             Text("\(currentPage + 1) / \(pageCount)")
                 .font(.caption.monospacedDigit()).foregroundStyle(Brand.muted)
-                .accessibilityLabel("Page membres \(currentPage + 1) sur \(pageCount)")
-            Button("Membres suivants", systemImage: "chevron.right") { page = currentPage + 1 }
+                .accessibilityLabel(tr("Members page \(currentPage + 1) of \(pageCount)", "Page membres \(currentPage + 1) sur \(pageCount)", "Medlemssida \(currentPage + 1) av \(pageCount)"))
+            Button(tr("Next members", "Membres suivants", "Nästa medlemmar"), systemImage: "chevron.right") { page = currentPage + 1 }
                 .disabled(currentPage + 1 == pageCount)
         }
         .labelStyle(.iconOnly)
@@ -205,24 +205,24 @@ struct ManagerView: View {
     private var journal: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
-                Text("Journal de l’espace").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(tr("Workspace journal", "Journal de l’espace", "Arbetsytans journal")).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 10)
                 if traceID != nil {
-                    Button("Reprendre le suivi", systemImage: "arrow.clockwise") {
+                    Button(tr("Resume following", "Reprendre le suivi", "Fortsätt följa"), systemImage: "arrow.clockwise") {
                         traceID = nil
                         page = nil
                     }
                     .buttonStyle(.borderless)
                 } else if selectedTrace != nil {
-                    Label("Dernière activité", systemImage: "clock")
+                    Label(tr("Latest activity", "Dernière activité", "Senaste aktivitet"), systemImage: "clock")
                         .font(.caption).foregroundStyle(Brand.muted)
                 }
                 feedControl
             }
             if let member = details.members.first(where: { $0.id == memberID }) {
                 HStack(spacing: 8) {
-                    Text("Activité de \(member.name)").font(.callout.weight(.medium))
-                    Button("Tous les membres") { resetSelection() }.buttonStyle(.borderless)
+                    Text(tr("Activity of \(member.name)", "Activité de \(member.name)", "Aktivitet för \(member.name)")).font(.callout.weight(.medium))
+                    Button(tr("All members", "Tous les membres", "Alla medlemmar")) { resetSelection() }.buttonStyle(.borderless)
                 }
             }
             if traces.isEmpty {
@@ -244,7 +244,7 @@ struct ManagerView: View {
                 Button {
                     feed = value
                 } label: {
-                    Text(value.rawValue)
+                    Text(value.title)
                         .font(.caption.weight(active ? .semibold : .medium))
                         .foregroundStyle(active ? Brand.accent : Brand.muted)
                         .padding(.horizontal, 10).frame(minHeight: 27)
@@ -259,19 +259,19 @@ struct ManagerView: View {
         .background(Brand.canvas, in: RoundedRectangle(cornerRadius: 7))
         .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Brand.rule).allowsHitTesting(false) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Type d’activité")
+        .accessibilityLabel(tr("Activity type", "Type d’activité", "Aktivitetstyp"))
     }
 
     private var emptyMessage: String {
         switch feed {
         case .requests where details.tracking == nil:
-            "L’hôte ne fournit pas de relevé des demandes réseau. Consulte l’onglet Décisions pour le journal de sécurité."
+            tr("The host does not report network requests. See Decisions for the security journal.", "L’hôte ne fournit pas de relevé des demandes réseau. Consulte l’onglet Décisions pour le journal de sécurité.", "Värden rapporterar inte nätverksförfrågningar. Se Beslut för säkerhetsjournalen.")
         case .decisions where !details.monitoringAvailable:
-            "Le journal de sécurité est temporairement indisponible."
+            tr("The security journal is temporarily unavailable.", "Le journal de sécurité est temporairement indisponible.", "Säkerhetsjournalen är tillfälligt otillgänglig.")
         case .requests:
-            "Aucune demande observée pour les membres affichés."
+            tr("No request observed for the members shown.", "Aucune demande observée pour les membres affichés.", "Inga förfrågningar för de visade medlemmarna.")
         case .decisions:
-            "Aucune décision enregistrée pour les membres affichés."
+            tr("No decision recorded for the members shown.", "Aucune décision enregistrée pour les membres affichés.", "Inga beslut för de visade medlemmarna.")
         }
     }
 
@@ -305,7 +305,7 @@ struct ManagerView: View {
             if traces.count > visible.count {
                 Divider()
                 HStack {
-                    Button("Afficher les \(traces.count) entrées") { expanded = true }
+                    Button(tr("Show all \(traces.count) entries", "Afficher les \(traces.count) entrées", "Visa alla \(traces.count) poster")) { expanded = true }
                         .buttonStyle(.borderless)
                     Spacer()
                 }
@@ -360,6 +360,9 @@ private enum ManagerFeed: String, CaseIterable, Identifiable {
     case requests = "Demandes"
     case decisions = "Décisions"
     var id: Self { self }
+    var title: String {
+        self == .requests ? tr("Requests", "Demandes", "Förfrågningar") : tr("Decisions", "Décisions", "Beslut")
+    }
 }
 
 private enum MemberPresenceFilter: CaseIterable, Identifiable {
@@ -376,7 +379,7 @@ private enum MemberPresenceFilter: CaseIterable, Identifiable {
     }
 
     var title: String {
-        state?.title ?? "Tous les membres"
+        state?.title ?? tr("All members", "Tous les membres", "Alla medlemmar")
     }
 
     func matches(_ presence: Presence) -> Bool {
@@ -432,12 +435,12 @@ enum ManagerTrace: Identifiable {
         switch self {
         case let .request(request):
             switch request.target {
-            case .gate: "Contrôle"
-            case .database: "Base de données"
-            case .storage: "Stockage"
+            case .gate: tr("Gate", "Contrôle", "Grind")
+            case .database: tr("Database", "Base de données", "Databas")
+            case .storage: tr("Storage", "Stockage", "Lagring")
             }
         case let .decision(event):
-            event.committed ? "Fichiers partagés" : "Contrôle"
+            event.committed ? tr("Shared files", "Fichiers partagés", "Delade filer") : tr("Gate", "Contrôle", "Grind")
         }
     }
 
@@ -467,7 +470,7 @@ enum ManagerTrace: Identifiable {
             if let code = request.status, code >= 400 { Brand.status(.block).foreground }
             else if request.inProgress { Brand.accent }
             else if request.status == nil { Brand.status(.review).foreground }
-            else { Brand.accent }
+            else { Brand.muted }  // finished: cobalt stays for requests in flight
         case let .decision(event):
             if event.committed { Brand.status(.allow).foreground }
             else if event.kind == .block { Brand.status(.block).foreground }
@@ -492,17 +495,17 @@ enum ManagerTrace: Identifiable {
         switch self {
         case let .request(request):
             let started = request.date.formatted(.dateTime.hour().minute().second())
-            guard let finishedAt = request.finishedAt else { return "Début à \(started). Réponse de l’hôte attendue." }
+            guard let finishedAt = request.finishedAt else { return tr("Started at \(started). Waiting for the host.", "Début à \(started). Réponse de l’hôte attendue.", "Startade \(started). Väntar på värden.") }
             let elapsed = Duration.milliseconds(Int(max(0, finishedAt - request.startedAt)))
                 .formatted(.units(allowed: [.seconds, .milliseconds], width: .abbreviated, maximumUnitCount: 2))
-            let result = if let code = request.status { "Réponse HTTP \(code)" } else { "Connexion interrompue" }
+            let result = if let code = request.status { tr("HTTP response \(code)", "Réponse HTTP \(code)", "HTTP-svar \(code)") } else { tr("Connection interrupted", "Connexion interrompue", "Anslutningen avbröts") }
             let note = request.kind == .changes || request.kind == .upload
-                ? " La publication des changements est indiquée dans Décisions." : ""
-            return "Début à \(started). \(result) après \(elapsed).\(note)"
+                ? tr(" Publication of the changes is shown in Decisions.", " La publication des changements est indiquée dans Décisions.", " Publiceringen av ändringarna visas under Beslut.") : ""
+            return tr("Started at \(started). \(result) after \(elapsed).\(note)", "Début à \(started). \(result) après \(elapsed).\(note)", "Startade \(started). \(result) efter \(elapsed).\(note)")
         case let .decision(event):
             let metadata = [
-                event.policyRule.map { "Règle \($0)" },
-                event.detectorVerdict.map { "Évaluation (\(DecisionEvent.verdictTitle($0).lowercased()))" },
+                event.policyRule.map { tr("Rule \($0)", "Règle \($0)", "Regel \($0)") },
+                event.detectorVerdict.map { tr("Assessment (\(DecisionEvent.verdictTitle($0).lowercased()))", "Évaluation (\(DecisionEvent.verdictTitle($0).lowercased()))", "Bedömning (\(DecisionEvent.verdictTitle($0).lowercased()))") },
                 event.latency.map { "\($0) ms" }
             ].compactMap { $0 }.joined(separator: " · ")
             return metadata.isEmpty ? event.reason : event.reason + "\n" + metadata
@@ -510,8 +513,8 @@ enum ManagerTrace: Identifiable {
     }
 
     private func requestState(_ request: WorkspaceRequest) -> String {
-        if request.inProgress { return "En cours" }
-        if let code = request.status { return code < 400 ? "Réponse reçue" : "Erreur HTTP \(code)" }
-        return "Interrompue"
+        if request.inProgress { return tr("In progress", "En cours", "Pågår") }
+        if let code = request.status { return code < 400 ? tr("Response received", "Réponse reçue", "Svar mottaget") : tr("HTTP error \(code)", "Erreur HTTP \(code)", "HTTP-fel \(code)") }
+        return tr("Interrupted", "Interrompue", "Avbruten")
     }
 }

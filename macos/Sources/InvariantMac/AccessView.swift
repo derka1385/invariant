@@ -43,7 +43,7 @@ struct AccessView: View {
                             fileRow(file)
                         }
                         .buttonStyle(HoverRow())
-                        .accessibilityHint(file.dir ? "Ouvre ce dossier" : "Affiche ce fichier dans le Finder")
+                        .accessibilityHint(file.dir ? tr("Opens this folder", "Ouvre ce dossier", "Öppnar mappen") : tr("Shows this file in Finder", "Affiche ce fichier dans le Finder", "Visar filen i Finder"))
                     }
                     if file.id != model.files.last?.id { Divider().padding(.leading, 50) }
                 }
@@ -73,7 +73,7 @@ struct AccessView: View {
             }
             if !model.folder.isEmpty {
                 HStack(spacing: 8) {
-                    Button("Dossier parent", systemImage: "arrow.up") {
+                    Button(tr("Parent folder", "Dossier parent", "Överordnad mapp"), systemImage: "arrow.up") {
                         browse(model.folder.split(separator: "/").dropLast().joined(separator: "/"))
                     }
                     .buttonStyle(.borderless)
@@ -81,7 +81,7 @@ struct AccessView: View {
                         .foregroundStyle(Brand.muted)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .accessibilityLabel("Dossier actuel, \(model.folder)")
+                        .accessibilityLabel(tr("Current folder, \(model.folder)", "Dossier actuel, \(model.folder)", "Aktuell mapp, \(model.folder)"))
                 }
                 .font(.callout)
             }
@@ -90,13 +90,13 @@ struct AccessView: View {
 
     private var fileTitle: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(model.demo ? "Fichiers de démonstration" : "Fichiers de l’espace")
+            Text(model.demo ? tr("Demonstration files", "Fichiers de démonstration", "Demonstrationsfiler") : tr("Workspace files", "Fichiers de l’espace", "Arbetsytans filer"))
                 .font(.title2.weight(.medium))
                 .accessibilityAddTraits(.isHeader)
             if !model.demo {
                 Text(model.details?.online ?? space.online
-                     ? "Parcours les fichiers disponibles ici."
-                     : "Hôte hors ligne. Tu peux consulter les fichiers encore disponibles.")
+                     ? tr("Browse the files available here.", "Parcours les fichiers disponibles ici.", "Bläddra bland filerna här.")
+                     : tr("Host offline. You can still browse the files already here.", "Hôte hors ligne. Tu peux consulter les fichiers encore disponibles.", "Värden är offline. Du kan fortfarande bläddra bland filerna som finns här."))
                     .font(.callout)
                     .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -107,12 +107,12 @@ struct AccessView: View {
     @ViewBuilder private var fileActions: some View {
         if !model.demo {
             HStack(spacing: 8) {
-                Button("Ouvrir dans le Finder", systemImage: "arrow.up.right") {
+                Button(tr("Open in Finder", "Ouvrir dans le Finder", "Öppna i Finder"), systemImage: "arrow.up.right") {
                     openInFinder(model.folder, directory: true)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(locatingFile)
-                Button("Actualiser", systemImage: "arrow.clockwise") { browse(model.folder) }
+                Button(tr("Refresh", "Actualiser", "Uppdatera"), systemImage: "arrow.clockwise") { browse(model.folder) }
                     .buttonStyle(.bordered)
                     .disabled(refreshing)
             }
@@ -121,9 +121,9 @@ struct AccessView: View {
 
     private var emptyFolder: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Aucun fichier à afficher")
+            Text(tr("No file to show", "Aucun fichier à afficher", "Inga filer att visa"))
                 .font(.headline)
-            Text("Dépose tes fichiers dans le Finder. Les fichiers envoyés par l’équipe arrivent aussi ici.")
+            Text(tr("Drop your files in Finder. Files sent by the team arrive here too.", "Dépose tes fichiers dans le Finder. Les fichiers envoyés par l’équipe arrivent aussi ici.", "Lägg filer i Finder. Filer från teamet hamnar också här."))
                 .font(.callout)
                 .foregroundStyle(Brand.muted)
         }
@@ -143,14 +143,14 @@ struct AccessView: View {
                 .truncationMode(.middle)
             Spacer()
             if file.runsCode == true {
-                Label("Sensible", systemImage: "lock")
+                Label(tr("Sensitive", "Sensible", "Känslig"), systemImage: "lock")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Brand.status(.review).foreground)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(Brand.status(.review).background, in: Capsule())
                     .fixedSize()
-                    .help("Ce fichier peut être exécuté ou chargé comme configuration par les outils.")
-                    .accessibilityLabel("Fichier sensible. Peut être exécuté ou chargé comme configuration.")
+                    .help(tr("Tools can run this file or load it as configuration.", "Ce fichier peut être exécuté ou chargé comme configuration par les outils.", "Verktyg kan köra filen eller läsa in den som konfiguration."))
+                    .accessibilityLabel(tr("Sensitive file. Can be run or loaded as configuration.", "Fichier sensible. Peut être exécuté ou chargé comme configuration.", "Känslig fil. Kan köras eller läsas in som konfiguration."))
             }
             if !model.demo {
                 Image(systemName: file.dir ? "chevron.right" : "arrow.up.right")
@@ -181,7 +181,7 @@ struct AccessView: View {
 
     private var fileLocation: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Emplacement de cet espace").font(.caption.weight(.medium))
+            Text(tr("Location of this workspace", "Emplacement de cet espace", "Arbetsytans plats")).font(.caption.weight(.medium))
             Text(space.root)
                 .foregroundStyle(Brand.muted)
                 .font(.caption.monospaced())
@@ -218,10 +218,10 @@ struct AccessView: View {
 
     private var serverDescription: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Dossiers réseau (NAS)")
+            Text(tr("Network folders (NAS)", "Dossiers réseau (NAS)", "Nätverksmappar (NAS)"))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            Text("Saisis l’adresse SMB fournie par ton équipe pour ouvrir le partage dans le Finder.")
+            Text(tr("Enter the SMB address your team gave you to open the share in Finder.", "Saisis l’adresse SMB fournie par ton équipe pour ouvrir le partage dans le Finder.", "Ange SMB-adressen från teamet för att öppna utdelningen i Finder."))
                 .font(.callout)
                 .foregroundStyle(Brand.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -229,7 +229,7 @@ struct AccessView: View {
     }
 
     private var serverAction: some View {
-        Button("Connecter un serveur", systemImage: "arrow.up.right") { showsServerConnection = true }
+        Button(tr("Connect to a server", "Connecter un serveur", "Anslut till en server"), systemImage: "arrow.up.right") { showsServerConnection = true }
             .buttonStyle(.bordered)
     }
 
@@ -256,12 +256,12 @@ struct AccessView: View {
             }.value
             guard model.selected?.id == workspaceID else { return }
             guard let destination else {
-                finderError = "Cet emplacement n’est plus disponible. Actualise les fichiers ou vérifie que le volume est monté."
+                finderError = tr("This location is no longer available. Refresh the files or check that the volume is mounted.", "Cet emplacement n’est plus disponible. Actualise les fichiers ou vérifie que le volume est monté.", "Platsen är inte längre tillgänglig. Uppdatera filerna eller kontrollera att volymen är monterad.")
                 return
             }
             if directory {
                 if !NSWorkspace.shared.open(destination) {
-                    finderError = "Le Finder n’a pas pu ouvrir ce dossier."
+                    finderError = tr("Finder could not open this folder.", "Le Finder n’a pas pu ouvrir ce dossier.", "Finder kunde inte öppna mappen.")
                 }
             } else {
                 NSWorkspace.shared.activateFileViewerSelecting([destination])
@@ -278,18 +278,18 @@ private struct ServerConnectionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text("Connecter un serveur de fichiers")
+            Text(tr("Connect to a file server", "Connecter un serveur de fichiers", "Anslut till en filserver"))
                 .font(.title2.weight(.medium))
                 .accessibilityAddTraits(.isHeader)
-            Text("Colle l’adresse SMB fournie par ton équipe. Le Finder utilise les droits et identifiants du serveur.")
+            Text(tr("Paste the SMB address from your team. Finder uses the server’s own permissions and credentials.", "Colle l’adresse SMB fournie par ton équipe. Le Finder utilise les droits et identifiants du serveur.", "Klistra in SMB-adressen från teamet. Finder använder serverns egna behörigheter och inloggning."))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
-                Text("Adresse du serveur").font(.callout.weight(.medium))
+                Text(tr("Server address", "Adresse du serveur", "Serveradress")).font(.callout.weight(.medium))
                 TextField("smb://nas.equipe.local/Projets", text: $address)
                     .textFieldStyle(.roundedBorder)
                     .focused($addressFocused)
-                    .accessibilityLabel("Adresse du serveur")
+                    .accessibilityLabel(tr("Server address", "Adresse du serveur", "Serveradress"))
                     .onChange(of: address) { error = nil }
             }
             if let error {
@@ -301,8 +301,8 @@ private struct ServerConnectionSheet: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Annuler") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Continuer dans le Finder", action: connect)
+                Button(tr("Cancel", "Annuler", "Avbryt")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(tr("Continue in Finder", "Continuer dans le Finder", "Fortsätt i Finder"), action: connect)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -315,12 +315,12 @@ private struct ServerConnectionSheet: View {
 
     private func connect() {
         guard let url = AccessDestination.smb(address) else {
-            error = "Saisis uniquement l’adresse SMB, par exemple smb://nas.equipe.local/Projets."
+            error = tr("Enter only the SMB address, for example smb://nas.team.local/Projects.", "Saisis uniquement l’adresse SMB, par exemple smb://nas.equipe.local/Projets.", "Ange bara SMB-adressen, till exempel smb://nas.team.local/Projekt.")
             addressFocused = true
             return
         }
         if NSWorkspace.shared.open(url) { dismiss() }
-        else { error = "Le Finder n’a pas pu ouvrir cette adresse. Vérifie le nom du serveur." }
+        else { error = tr("Finder could not open this address. Check the server name.", "Le Finder n’a pas pu ouvrir cette adresse. Vérifie le nom du serveur.", "Finder kunde inte öppna adressen. Kontrollera servernamnet.") }
     }
 }
 

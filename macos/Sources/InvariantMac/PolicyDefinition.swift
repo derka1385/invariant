@@ -6,9 +6,9 @@ enum PolicyOperation: String, CaseIterable, Codable, Identifiable {
 
     var title: String {
         switch self {
-        case .create: "Créer"
-        case .modify: "Modifier"
-        case .delete: "Supprimer"
+        case .create: tr("Create", "Créer", "Skapa")
+        case .modify: tr("Modify", "Modifier", "Ändra")
+        case .delete: tr("Delete", "Supprimer", "Ta bort")
         }
     }
 }
@@ -19,9 +19,9 @@ enum PolicyEffect: String, CaseIterable, Codable, Identifiable {
 
     var title: String {
         switch self {
-        case .allow: "Autoriser"
-        case .review: "Exiger une approbation"
-        case .deny: "Interdire"
+        case .allow: tr("Allow", "Autoriser", "Tillåt")
+        case .review: tr("Require approval", "Exiger une approbation", "Kräv godkännande")
+        case .deny: tr("Forbid", "Interdire", "Förbjud")
         }
     }
 }
@@ -32,9 +32,9 @@ enum PolicyScope: String, CaseIterable, Codable, Identifiable {
 
     var title: String {
         switch self {
-        case .file: "Fichier exact"
-        case .directory: "Dossier et contenu"
-        case .workspace: "Tout l’espace"
+        case .file: tr("Exact file", "Fichier exact", "Exakt fil")
+        case .directory: tr("Folder and contents", "Dossier et contenu", "Mapp och innehåll")
+        case .workspace: tr("Whole workspace", "Tout l’espace", "Hela arbetsytan")
         }
     }
 }
@@ -42,7 +42,7 @@ enum PolicyScope: String, CaseIterable, Codable, Identifiable {
 enum PolicySubject: String, CaseIterable, Codable, Identifiable {
     case member, team
     var id: Self { self }
-    var title: String { self == .member ? "Membre" : "Équipe" }
+    var title: String { self == .member ? tr("Member", "Membre", "Medlem") : tr("Team", "Équipe", "Team") }
 }
 
 struct PolicyTeam: Codable, Equatable, Identifiable {
@@ -90,9 +90,9 @@ enum PolicyStatus: String, Decodable {
 
     var title: String {
         switch self {
-        case .unconfigured: "Contrôle existant"
-        case .active: "Politique active"
-        case .revoked: "Publication bloquée"
+        case .unconfigured: tr("Existing control", "Contrôle existant", "Befintlig kontroll")
+        case .active: tr("Active policy", "Politique active", "Aktiv policy")
+        case .revoked: tr("Publication blocked", "Publication bloquée", "Publicering blockerad")
         }
     }
 }
@@ -142,9 +142,9 @@ struct PolicyPreview: Decodable {
 
         var title: String {
             switch decision {
-            case "allow": "Autorisation par cette politique"
-            case "review_required": "Approbation requise"
-            default: "Publication interdite"
+            case "allow": tr("Allowed by this policy", "Autorisation par cette politique", "Tillåts av policyn")
+            case "review_required": tr("Approval required", "Approbation requise", "Godkännande krävs")
+            default: tr("Publication forbidden", "Publication interdite", "Publicering förbjuden")
             }
         }
     }

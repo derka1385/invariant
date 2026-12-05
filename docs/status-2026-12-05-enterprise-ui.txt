@@ -1,0 +1,95 @@
+INVARIANT — INTERFACE MACOS ENTERPRISE (section 14 du point d’étape du 5 décembre 2026)
+Samedi 5 décembre 2026, après-midi (Europe/Stockholm).
+À ajouter à docs/status-2026-12-05.txt (branche feature/llm-security-gateway) lors de la fusion.
+Fichier séparé pour ne pas créer de conflit avec le point d’étape tenu par l’équipe passerelle.
+
+14. Interface macOS Enterprise (branche feature/enterprise-ui)
+
+Branche et état Git
+- Branche feature/enterprise-ui, worktree ~/Coding/INVARIANT-enterprise-ui, partie de
+  feature/visual-policy-builder (d07ddb0). Rien n’a été poussé.
+- Aucun fichier serveur, passerelle ou Prolog modifié. Le pont natif (invariant-native.ts) est
+  inchangé ; l’app l’appelle par ses routes existantes.
+
+Architecture de l’interface
+- Coque persistante NavigationSplitView : sélecteur d’espace, quatre sections (Organisation,
+  Sécurité, Observabilité, Administration), 16 destinations, profil, notifications, recherche
+  contextuelle (.searchable dans la barre d’outils), levier d’arrêt d’urgence toujours visible.
+- Chaque destination porte une étiquette de portée (« Organisation » ou « Espace · nom ») pour
+  distinguer les réglages globaux de ceux de l’espace ouvert.
+- Un seul ShellModel interroge l’hôte toutes les 2 s (espace, fichiers, journal de sécurité) et
+  toutes les 10 s (politique, passerelle). Toast et pastille du Dock pour chaque nouvelle demande.
+- Écrans : Vue de sécurité, Espaces, Membres et équipes, Agents IA, Politique, Approbations,
+  Incidents, Passerelle LLM, Accès aux données, Topologie réseau, Activité, Journal d’audit,
+  Analyses, Réglages, Intégrations, Mon compte.
+- Anciennes vues réutilisées sans réécriture : PolicyBuilderView et DetectorSettingsView (mode
+  « embedded » ajouté), ManagerView, WorkspaceOverview, WorkspaceTransitView, AccessView.
+  WorkspaceView (ancienne page d’accueil à onglets) supprimée.
+
+Choix de conception
+- Direction « registre de garde » : surfaces sombres #0B0E16 / #11182A / #1A2236, filets de 1 px,
+  rayons 4–6 px, cobalt #3D63FF réservé aux actions et à la sélection, titres en Space Grotesk
+  (police de la charte, licence OFL incluse), étiquettes mono « tamponnées » pour les règles.
+- Pas de cartes marketing ni de chiffres décoratifs : chaque valeur affichée vient de l’hôte ;
+  les analyses indiquent n et précisent qu’aucune tendance n’est extrapolée.
+- États nommés partout : chargement (squelette), vide, hors ligne, erreur, « Non configuré »,
+  « En développement », « Réservé au responsable ».
+- Mouvement : séquence d’ouverture (marque animée, 1,7 s min.), transitions de destination,
+  tampon « Approuvé/Rejeté », rangées allumées jusqu’à lecture, bande rouge d’arrêt. Tout passe
+  en fondu simple avec Réduire les animations.
+- Langues EN/FR/SV via tr(en, fr, sv), langue de macOS par défaut, anglais en repli. Sombre par
+  défaut, clair et « suivre macOS » disponibles (Mon compte).
+
+Intégrations fonctionnelles (testées en direct, espace réel « Northwind Legal », état isolé)
+- Création d’espace par le pont natif, hôte local, contrôle en revue humaine.
+- Trois fichiers ajoutés → trois demandes retenues (local.owner_review), triées par expiration.
+- Diff, Rejeter (scripts/ci.yml → bloqué), Approuver (contracts/msa-acme.md → publié par l’hôte).
+- Arrêt d’urgence puis reprise depuis la barre d’outils : confirmation, bande, faits « Arrêté »,
+  toast, retour à « Ouverte ».
+- Journal d’audit (filtres, CSV), analyses (comptes réels), topologie, accès aux fichiers,
+  intégrations, compte, réouverture du dernier espace au lancement.
+- Passerelle LLM : sonde GET /healthz sur 127.0.0.1:18480 (INVARIANT_GATEWAY_URL possible) ;
+  affichée « Non démarrée » quand elle ne répond pas.
+- Agents IA : appel de la route workspaceAgents du module de gouvernance ; affiché « En
+  développement » tant que le pont ne la sert pas.
+
+Résultats de validation
+- swift build et ./build-app.sh : OK, sans erreur.
+- SyncHack : npm test 122/122, 0 échec. npm run typecheck : sortie 0.
+- Parcours vérifiés à l’écran en anglais (sombre), français (clair), suédois (sombre) et à la
+  taille minimale 900 px : la grille des faits passe sur 3 colonnes et la colonne latérale
+  descend sous le registre.
+- Captures : docs/screenshots/enterprise-ui/ (11 images, données réelles de l’hôte). 01, 04, 06,
+  09 et 11 sont prises sur la version finale ; 02, 03, 05, 07, 08 et 10 juste avant la revue
+  finale (02 n’a pas encore l’étiquette HELD sur les demandes).
+- Revue finale (impeccable-finish-reviewer), corrections appliquées et revérifiées à l’écran :
+  textes « Non disponibles » traduits ; erreurs réseau système décrites dans la langue de l’app
+  (describe(error)) ; sous-titre du journal d’audit ramené à ce qu’il montre réellement ; tampon
+  Approuvé/Rejeté posé seulement après confirmation de l’hôte (« Signature… » entre-temps) ;
+  étiquette HELD sur chaque demande retenue ; case « À signer » en double retirée du bandeau ;
+  rayons 4–6 px dans la topologie ; cobalt réservé à la sélection et aux requêtes en cours ;
+  en-tête du constructeur de politique aligné sur les autres pages ; droits d’action dérivés du
+  rôle de responsable ; Réduire les animations respecté dans Incidents.
+- Choix assumés contre la revue : le bandeau de faits garde « symbole + mot » plutôt que des
+  étiquettes tamponnées (lisibilité) ; la carte englobante de la topologie (vue héritée) reste.
+- Défauts trouvés en test et corrigés : raison de l’hôte toujours en français (traduite par
+  identifiant de règle), expiration « 59 min, 51 secs » (→ « jusqu’à 14:29 »), diff centré,
+  chevauchement à la disparition d’une demande, bouton Annuler système en français, état
+  d’arrêt affiché avec un cycle de retard, taille de stockage formatée en fr_FR codé en dur,
+  erreurs « Unknown action. » brutes, nom d’un membre de l’équipe dans un texte produit,
+  bouton « Vérifier » désactivé sans explication.
+
+Limites restantes
+- Activité (file de transferts) et réglages du détecteur : la branche de base n’a pas les routes
+  transit/transitMode/detectorSettings/detectorBudget (elles sont dans le travail non commité de
+  main). L’app l’indique : « Ce module n’est pas servi par le moteur SyncHack de cette version ».
+- Agents IA : dépend de feature/core-security-governance (non fusionnée).
+- Passerelle LLM : service séparé (feature/llm-security-gateway) ; l’app lit seulement /healthz.
+  Les validations des relecteurs restent dans la CLI de la passerelle.
+- Pas de gestion d’organisation, de SSO, de SIEM, de Slack/Teams ni de ticketing : affichés
+  « Non configuré ». Aucun faux compte ni fausse organisation.
+- Incidents : registre dérivé des décisions bloquées ; pas d’attribution ni de gravité.
+- Parcours d’activation de politique non rejoué dans l’interface (le menu de modèles demande le
+  contrôle plein écran) ; le constructeur lui-même vient de feature/visual-policy-builder.
+- Les textes système (champ de recherche, erreurs réseau rares) suivent la langue de macOS.
+- La raison envoyée par l’hôte n’est traduite que pour les règles local.* connues.

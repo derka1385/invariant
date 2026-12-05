@@ -32,19 +32,19 @@ struct WorkspaceSetup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 9) {
-                Text(joining ? "Rejoindre un espace" : "Créer un espace sécurisé")
+                Text(joining ? tr("Join a workspace", "Rejoindre un espace", "Gå med i en arbetsyta") : tr("Create a secure workspace", "Créer un espace sécurisé", "Skapa en säker arbetsyta"))
                     .font(.system(size: 26, weight: .medium)).tracking(-0.55)
                     .accessibilityAddTraits(.isHeader)
                 Text(joining
-                     ? "Colle l’invitation reçue de ton équipe. INVARIANT vérifie l’hôte et prépare ton dossier."
-                     : "Choisis le nom et l’emplacement. INVARIANT crée le dossier et lance l’hôte SyncHack sur ce Mac.")
+                     ? tr("Paste the invitation from your team. INVARIANT checks the host and prepares your folder.", "Colle l’invitation reçue de ton équipe. INVARIANT vérifie l’hôte et prépare ton dossier.", "Klistra in inbjudan från teamet. INVARIANT kontrollerar värden och förbereder mappen.")
+                     : tr("Choose a name and location. INVARIANT creates the folder and starts the SyncHack host on this Mac.", "Choisis le nom et l’emplacement. INVARIANT crée le dossier et lance l’hôte SyncHack sur ce Mac.", "Välj namn och plats. INVARIANT skapar mappen och startar SyncHack-värden på den här Macen."))
                     .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Picker("Type d’accès", selection: $mode) {
-                Text("Rejoindre").tag(WorkspaceMode.join)
-                Text("Créer").tag(WorkspaceMode.create)
+            Picker(tr("Access type", "Type d’accès", "Åtkomsttyp"), selection: $mode) {
+                Text(tr("Join", "Rejoindre", "Gå med")).tag(WorkspaceMode.join)
+                Text(tr("Create", "Créer", "Skapa")).tag(WorkspaceMode.create)
             }
             .labelsHidden()
             .pickerStyle(.segmented)
@@ -57,32 +57,32 @@ struct WorkspaceSetup: View {
             VStack(alignment: .leading, spacing: 15) {
                 if joining {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Invitation d’équipe").font(.callout.weight(.medium))
-                        SecureField("Colle le lien complet", text: $invitation)
-                            .accessibilityLabel("Invitation d’équipe")
+                        Text(tr("Team invitation", "Invitation d’équipe", "Teaminbjudan")).font(.callout.weight(.medium))
+                        SecureField(tr("Paste the full link", "Colle le lien complet", "Klistra in hela länken"), text: $invitation)
+                            .accessibilityLabel(tr("Team invitation", "Invitation d’équipe", "Teaminbjudan"))
                             .focused($entryFocused)
-                        Text("Demande une invitation au responsable qui a créé l’espace.")
+                        Text(tr("Ask the owner who created the workspace for an invitation.", "Demande une invitation au responsable qui a créé l’espace.", "Be ägaren som skapade arbetsytan om en inbjudan."))
                             .font(.caption).foregroundStyle(Brand.muted)
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    let label = joining ? "Nom du dossier sur ce Mac" : "Nom de l’espace"
+                    let label = joining ? tr("Folder name on this Mac", "Nom du dossier sur ce Mac", "Mappnamn på den här Macen") : tr("Workspace name", "Nom de l’espace", "Arbetsytans namn")
                     Text(label).font(.callout.weight(.medium))
-                    let field = TextField("Ex. Design Ops", text: Binding(
+                    let field = TextField(tr("e.g. Design Ops", "Ex. Design Ops", "t.ex. Design Ops"), text: Binding(
                         get: { names[mode, default: ""] },
                         set: { names[mode] = $0 }
                     ))
                     .accessibilityLabel(label)
                     if joining { field } else { field.focused($entryFocused) }
                     if !name.isEmpty && !nameValid {
-                        Text("Utilise jusqu’à 64 caractères. Évite les barres obliques, les deux-points et le point initial.")
+                        Text(tr("Up to 64 characters. Avoid slashes, colons and a leading dot.", "Utilise jusqu’à 64 caractères. Évite les barres obliques, les deux-points et le point initial.", "Högst 64 tecken. Undvik snedstreck, kolon och inledande punkt."))
                             .font(.caption).foregroundStyle(Brand.status(.block).foreground)
                     }
                 }
 
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("Emplacement du dossier").font(.callout.weight(.medium))
+                        Text(tr("Folder location", "Emplacement du dossier", "Mappens plats")).font(.callout.weight(.medium))
                         Text(destinationLabel)
                             .font(.caption).foregroundStyle(Brand.muted)
                             .lineLimit(2).truncationMode(.middle)
@@ -109,13 +109,13 @@ struct WorkspaceSetup: View {
             HStack(spacing: 12) {
                 if busy {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
-                    Text(joining ? "Vérification de l’hôte…" : "Préparation de l’espace…")
+                    Text(joining ? tr("Checking the host…", "Vérification de l’hôte…", "Kontrollerar värden…") : tr("Preparing the workspace…", "Préparation de l’espace…", "Förbereder arbetsytan…"))
                         .font(.callout).foregroundStyle(Brand.muted)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
                 Spacer()
-                Button("Annuler") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
-                Button(joining ? "Rejoindre l’espace" : "Créer l’espace", action: connect)
+                Button(tr("Cancel", "Annuler", "Avbryt")) { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
+                Button(joining ? tr("Join workspace", "Rejoindre l’espace", "Gå med i arbetsytan") : tr("Create workspace", "Créer l’espace", "Skapa arbetsytan"), action: connect)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSubmit)
@@ -130,7 +130,7 @@ struct WorkspaceSetup: View {
     }
 
     private var destinationLabel: String {
-        guard let parent else { return "Choisis un dossier local ou un volume déjà monté." }
+        guard let parent else { return tr("Choose a local folder or a mounted volume.", "Choisis un dossier local ou un volume déjà monté.", "Välj en lokal mapp eller en monterad volym.") }
         return nameValid ? parent.appending(path: name).path(percentEncoded: false) : parent.path(percentEncoded: false)
     }
 
@@ -140,7 +140,7 @@ struct WorkspaceSetup: View {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.directoryURL = parent ?? FileManager.default.homeDirectoryForCurrentUser
-        panel.prompt = "Choisir"
+        panel.prompt = tr("Choose", "Choisir", "Välj")
         panel.begin { response in
             if response == .OK { parent = panel.url }
         }
@@ -163,32 +163,34 @@ struct WorkspaceSetup: View {
 
     private func recovery(for failure: Error) -> String {
         let message = failure.localizedDescription
-        if message.hasPrefix("Le moteur") || message.hasPrefix("Node.js") || message.hasPrefix("L’espace a été créé") {
+        let verbatim = ["Le moteur", "The SyncHack engine", "SyncHack-motorn", "Node.js",
+                        "L’espace a été créé", "The workspace was created", "Arbetsytan skapades"]
+        if verbatim.contains(where: message.hasPrefix) {
             return message
         }
         let source = message.lowercased()
         if source.contains("already exists") {
-            return "Un dossier porte déjà ce nom. Change le nom ou choisis un autre emplacement."
+            return tr("A folder with this name already exists. Change the name or choose another location.", "Un dossier porte déjà ce nom. Change le nom ou choisis un autre emplacement.", "En mapp med det namnet finns redan. Byt namn eller välj en annan plats.")
         }
         if source.contains("already synced") || source.contains("can't share") {
-            return "Choisis un emplacement en dehors des espaces déjà synchronisés."
+            return tr("Choose a location outside workspaces already synchronised.", "Choisis un emplacement en dehors des espaces déjà synchronisés.", "Välj en plats utanför redan synkroniserade arbetsytor.")
         }
         if source.contains("enoent") || source.contains("eacces") || source.contains("eperm") {
-            return "L’emplacement est indisponible ou protégé. Choisis un dossier où tu peux écrire."
+            return tr("The location is unavailable or protected. Choose a folder you can write to.", "L’emplacement est indisponible ou protégé. Choisis un dossier où tu peux écrire.", "Platsen är otillgänglig eller skyddad. Välj en mapp du kan skriva i.")
         }
-        if source.contains("openssl") { return "Le certificat de l’hôte n’a pas pu être créé. Vérifie la disponibilité d’OpenSSL sur ce Mac." }
+        if source.contains("openssl") { return tr("The host certificate could not be created. Check that OpenSSL is available on this Mac.", "Le certificat de l’hôte n’a pas pu être créé. Vérifie la disponibilité d’OpenSSL sur ce Mac.", "Värdcertifikatet kunde inte skapas. Kontrollera att OpenSSL finns på Macen.") }
         if joining {
             if source.contains("expired") || source.contains("invite looks like") || source.contains("https invitation") {
-                return "L’invitation est incomplète ou expirée. Demande à l’équipe de la copier à nouveau."
+                return tr("The invitation is incomplete or expired. Ask the team to copy it again.", "L’invitation est incomplète ou expirée. Demande à l’équipe de la copier à nouveau.", "Inbjudan är ofullständig eller har gått ut. Be teamet kopiera den igen.")
             }
             if source.contains("does not advertise") {
-                return "Cet hôte ne dispose pas du contrôle INVARIANT. Demande une invitation à un espace compatible."
+                return tr("This host has no INVARIANT gate. Ask for an invitation to a compatible workspace.", "Cet hôte ne dispose pas du contrôle INVARIANT. Demande une invitation à un espace compatible.", "Värden saknar INVARIANT-grind. Be om en inbjudan till en kompatibel arbetsyta.")
             }
             if source.contains("key does not match") || source.contains("certificate") {
-                return "L’identité de l’hôte n’a pas pu être vérifiée. Demande une invitation récente au responsable."
+                return tr("The host’s identity could not be verified. Ask the owner for a fresh invitation.", "L’identité de l’hôte n’a pas pu être vérifiée. Demande une invitation récente au responsable.", "Värdens identitet kunde inte verifieras. Be ägaren om en ny inbjudan.")
             }
-            return "Impossible de rejoindre l’espace. Vérifie le réseau et demande au responsable si l’app est ouverte sur le Mac hôte."
+            return tr("Could not join the workspace. Check the network and ask the owner whether the app is open on the host Mac.", "Impossible de rejoindre l’espace. Vérifie le réseau et demande au responsable si l’app est ouverte sur le Mac hôte.", "Kunde inte gå med. Kontrollera nätverket och fråga ägaren om appen är öppen på värd-Macen.")
         }
-        return "L’espace n’a pas pu démarrer. Vérifie que le dossier est accessible et réessaie."
+        return tr("The workspace could not start. Check that the folder is accessible and try again.", "L’espace n’a pas pu démarrer. Vérifie que le dossier est accessible et réessaie.", "Arbetsytan kunde inte starta. Kontrollera att mappen är åtkomlig och försök igen.")
     }
 }

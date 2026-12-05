@@ -66,7 +66,7 @@ final class Host {
             } else {
                 connection = Connection.load()
                 guard connection != nil else {
-                    problem = "Connexion à l’hôte absente."
+                    problem = tr("No host connection.", "Connexion à l’hôte absente.", "Ingen värdanslutning.")
                     overview = nil
                     events = []
                     return
@@ -82,7 +82,7 @@ final class Host {
             return
         } catch {
             guard !Task.isCancelled, requestGeneration == generation else { return }
-            problem = "Journal indisponible. Vérifie que l’hôte est accessible."
+            problem = tr("Journal unavailable. Check that the host is reachable.", "Journal indisponible. Vérifie que l’hôte est accessible.", "Journalen är otillgänglig. Kontrollera att värden går att nå.")
         }
     }
 
@@ -105,7 +105,7 @@ final class Host {
                 _ = try await request("security/\(action)", body: try JSONSerialization.data(withJSONObject: legacyBody))
             }
         } catch {
-            actionError = error.localizedDescription
+            actionError = describe(error)
         }
         busy = false
         await refresh()
@@ -125,7 +125,7 @@ final class Host {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {
             let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw HostError(errorDescription: message ?? "the host refused the request")
+            throw HostError(errorDescription: message ?? tr("the host refused the request", "l’hôte a refusé la demande", "värden nekade begäran"))
         }
         return data
     }

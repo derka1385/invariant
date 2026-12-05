@@ -13,9 +13,9 @@ enum Presence: String, Decodable {
 
     var title: String {
         switch self {
-        case .online: "En ligne"
-        case .offline: "Hors ligne"
-        case .unknown: "Non vérifié"
+        case .online: tr("Online", "En ligne", "Online")
+        case .offline: tr("Offline", "Hors ligne", "Offline")
+        case .unknown: tr("Not verified", "Non vérifié", "Ej verifierat")
         }
     }
 }
@@ -61,10 +61,10 @@ struct SyncEvent: Decodable, Identifiable {
     var kind: Decision? { Decision(rawValue: decision) }
     var title: String {
         switch decision {
-        case "allow": committed ? "Publié par l’hôte" : "Publication non confirmée"
-        case "review": "Retenu pour revue"
-        case "block": "Bloqué"
-        default: "État inconnu"
+        case "allow": committed ? tr("Published by the host", "Publié par l’hôte", "Publicerad av värden") : tr("Publication not confirmed", "Publication non confirmée", "Publicering ej bekräftad")
+        case "review": tr("Held for review", "Retenu pour revue", "Kvarhållen för granskning")
+        case "block": tr("Blocked", "Bloqué", "Blockerad")
+        default: tr("Unknown state", "État inconnu", "Okänt läge")
         }
     }
 }
@@ -74,11 +74,11 @@ enum WorkspaceRequestKind: String, Decodable {
 
     var title: String {
         switch self {
-        case .changes: "Vérification d’une modification"
-        case .upload: "Envoi de contenu"
-        case .download: "Téléchargement de contenu"
-        case .inventory: "Lecture de l’index"
-        case .history: "Lecture de l’historique"
+        case .changes: tr("Checking a change", "Vérification d’une modification", "Kontroll av en ändring")
+        case .upload: tr("Upload", "Envoi de contenu", "Uppladdning")
+        case .download: tr("Download", "Téléchargement de contenu", "Nedladdning")
+        case .inventory: tr("Index read", "Lecture de l’index", "Indexläsning")
+        case .history: tr("History read", "Lecture de l’historique", "Historikläsning")
         }
     }
 }
@@ -129,26 +129,26 @@ struct WorkspaceDetails: Decodable {
     var unreachable: Bool?
 
     var detectorTitle: String {
-        if mock { return "Simulation" }
-        guard online else { return "État non vérifié" }
+        if mock { return tr("Simulation", "Simulation", "Simulering") }
+        guard online else { return tr("State not verified", "État non vérifié", "Läge ej verifierat") }
         switch detectorLocation {
-        case "local": return "Adaptateur local"
-        case "external": return "Service externe"
-        case "unknown": return "Destination non vérifiée"
-        default: return "Aucun service configuré"
+        case "local": return tr("Local adapter", "Adaptateur local", "Lokal adapter")
+        case "external": return tr("External service", "Service externe", "Extern tjänst")
+        case "unknown": return tr("Destination not verified", "Destination non vérifiée", "Destination ej verifierad")
+        default: return tr("No service configured", "Aucun service configuré", "Ingen tjänst konfigurerad")
         }
     }
 
     var gateTitle: String {
         switch gate {
         case "ready":
-            if mock { return "Service simulé" }
-            if reviewOnly == true { return "Revue humaine" }
-            return prolog == true ? "Prolog accessible" : "Service accessible"
-        case "stopped": return "En pause"
-        case "unauthorized": return "Accès au service refusé"
-        case "check": return "Service à vérifier"
-        default: return "Indisponible"
+            if mock { return tr("Simulated service", "Service simulé", "Simulerad tjänst") }
+            if reviewOnly == true { return tr("Human review", "Revue humaine", "Mänsklig granskning") }
+            return prolog == true ? tr("Prolog reachable", "Prolog accessible", "Prolog nåbar") : tr("Service reachable", "Service accessible", "Tjänsten nåbar")
+        case "stopped": return tr("Paused", "En pause", "Pausad")
+        case "unauthorized": return tr("Service access denied", "Accès au service refusé", "Åtkomst till tjänsten nekad")
+        case "check": return tr("Service needs checking", "Service à vérifier", "Tjänsten behöver kontrolleras")
+        default: return tr("Unavailable", "Indisponible", "Otillgänglig")
         }
     }
 }
@@ -158,9 +158,9 @@ enum TransitMode: String, CaseIterable, Identifiable, Decodable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .live: "Direct"
-        case .calm: "Après les éditions"
-        case .paused: "En pause"
+        case .live: tr("Live", "Direct", "Direkt")
+        case .calm: tr("After edits settle", "Après les éditions", "Efter redigering")
+        case .paused: tr("Paused", "En pause", "Pausad")
         }
     }
 }
@@ -232,7 +232,7 @@ final class NativeEngine {
         target.host = "127.0.0.1"
         target.port = connection.port
         target.path = "/" + action
-        guard let url = target.url else { throw BridgeError("Adresse du moteur invalide.") }
+        guard let url = target.url else { throw BridgeError(tr("Invalid engine address.", "Adresse du moteur invalide.", "Ogiltig motoradress.")) }
         var request = URLRequest(url: url, timeoutInterval: 35)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -241,7 +241,12 @@ final class NativeEngine {
         let (data, response) = try await session.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             let failure = try? JSONDecoder().decode(BridgeFailure.self, from: data)
-            throw BridgeError(failure?.error ?? "Le moteur a refusé la demande.")
+            if failure?.error == "Unknown action." {
+                throw BridgeError(tr("This module is not served by the SyncHack engine in this build (route “\(action)”).",
+                                     "Ce module n’est pas servi par le moteur SyncHack de cette version (route « \(action) »).",
+                                     "Modulen tillhandahålls inte av SyncHack-motorn i den här versionen (route ”\(action)”)."))
+            }
+            throw BridgeError(failure?.error ?? tr("The SyncHack engine refused the request.", "Le moteur a refusé la demande.", "SyncHack-motorn nekade begäran."))
         }
         return try JSONDecoder().decode(Result.self, from: data)
     }
@@ -266,9 +271,9 @@ final class NativeEngine {
         let engine = [bundled, source].compactMap { $0 }.first {
             fileManager.fileExists(atPath: $0.appendingPathComponent("client-core/invariant-native.ts").path)
         }
-        guard let engine else { throw BridgeError("Le moteur SyncHack est introuvable dans l’app.") }
+        guard let engine else { throw BridgeError(tr("The SyncHack engine is missing from the app.", "Le moteur SyncHack est introuvable dans l’app.", "SyncHack-motorn saknas i appen.")) }
         guard let node = nodeExecutable() else {
-            throw BridgeError("Node.js 24 ou supérieur est requis pour lancer le moteur SyncHack.")
+            throw BridgeError(tr("Node.js 24 or later is required to start the SyncHack engine.", "Node.js 24 ou supérieur est requis pour lancer le moteur SyncHack.", "Node.js 24 eller senare krävs för SyncHack-motorn."))
         }
         let staging = fileManager.temporaryDirectory.appendingPathComponent("invariant-" + UUID().uuidString)
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -295,11 +300,11 @@ final class NativeEngine {
             if let value = try? String(contentsOf: ready, encoding: .utf8), let port = Int(value), (1...65535).contains(port) {
                 return Connection(process: process, input: input, port: port, token: token)
             }
-            if !process.isRunning { throw BridgeError("Le moteur SyncHack s’est arrêté au démarrage. Vérifie la version de Node.js et ferme toute autre instance d’INVARIANT.") }
+            if !process.isRunning { throw BridgeError(tr("The SyncHack engine stopped while starting. Check the Node.js version and quit any other INVARIANT instance.", "Le moteur SyncHack s’est arrêté au démarrage. Vérifie la version de Node.js et ferme toute autre instance d’INVARIANT.", "SyncHack-motorn stannade vid start. Kontrollera Node.js-versionen och avsluta andra INVARIANT-instanser.")) }
             try await Task.sleep(for: .milliseconds(100))
         }
         process.terminate()
-        throw BridgeError("Le moteur SyncHack n’a pas répondu au démarrage.")
+        throw BridgeError(tr("The SyncHack engine did not answer at startup.", "Le moteur SyncHack n’a pas répondu au démarrage.", "SyncHack-motorn svarade inte vid start."))
     }
 
     private func nodeExecutable() -> URL? {
@@ -378,7 +383,7 @@ final class WorkspaceModel {
             return
         } catch {
             guard generation == refreshGeneration else { return }
-            self.error = error.localizedDescription
+            self.error = describe(error)
         }
     }
 
@@ -430,7 +435,7 @@ final class WorkspaceModel {
             folder = path
         } catch {
             guard self.selected?.id == selected.id, folderGeneration == generation else { return }
-            self.error = error.localizedDescription
+            self.error = describe(error)
         }
     }
 
@@ -449,19 +454,19 @@ final class WorkspaceModel {
         ])
         let current: Spaces = try await engine.request("projects")
         guard let workspace = current.projects.first(where: { $0.id == response.id }) else {
-            throw BridgeError("L’espace a été créé mais sa liste n’a pas pu être rechargée.")
+            throw BridgeError(tr("The workspace was created but the list could not be reloaded.", "L’espace a été créé mais sa liste n’a pas pu être rechargée.", "Arbetsytan skapades men listan kunde inte läsas om."))
         }
         await open(workspace)
     }
 
     func invitation() async throws -> String {
-        guard let selected, !demo else { throw BridgeError("Choisis un espace connecté.") }
+        guard let selected, !demo else { throw BridgeError(tr("Choose a connected workspace.", "Choisis un espace connecté.", "Välj en ansluten arbetsyta.")) }
         let result: Invite = try await engine.request("invite", ["id": selected.id])
         return result.invitation
     }
 
     func transit(for id: String, mode: TransitMode? = nil, confirmed: Bool = false) async throws -> WorkspaceTransit {
-        guard selected?.id == id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        guard selected?.id == id, !demo else { throw BridgeError(tr("This workspace is no longer open.", "Cet espace n’est plus ouvert.", "Arbetsytan är inte längre öppen.")) }
         if let mode {
             return try await engine.request("transitMode", ["id": id, "mode": mode.rawValue, "confirmed": String(confirmed)])
         }
@@ -470,7 +475,7 @@ final class WorkspaceModel {
 
     func detectorSettings(for id: String, budget: Int? = nil) async throws -> DetectorSettings {
         guard selected?.id == id, !demo, details?.manager == true else {
-            throw BridgeError("Les réglages nécessitent un espace ouvert avec le rôle responsable.")
+            throw BridgeError(tr("Settings need an open workspace where you are the owner.", "Les réglages nécessitent un espace ouvert avec le rôle responsable.", "Inställningar kräver en öppen arbetsyta där du är ägare."))
         }
         if let budget {
             return try await engine.request("detectorBudget", ["id": id, "budget": String(budget)])
@@ -479,43 +484,51 @@ final class WorkspaceModel {
     }
 
     func securityOverview(for id: String) async throws -> Overview {
-        guard selected?.id == id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        guard selected?.id == id, !demo else { throw BridgeError(tr("This workspace is no longer open.", "Cet espace n’est plus ouvert.", "Arbetsytan är inte längre öppen.")) }
         return try await engine.request("workspaceSecurity", ["id": id])
     }
 
     func workspacePolicy(for id: String) async throws -> PolicyOverview {
-        guard selected?.id == id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        guard selected?.id == id, !demo else { throw BridgeError(tr("This workspace is no longer open.", "Cet espace n’est plus ouvert.", "Arbetsytan är inte längre öppen.")) }
         return try await engine.request("workspacePolicy", ["id": id])
     }
 
     func previewPolicy(_ body: PolicySubmission) async throws -> PolicyPreview {
-        guard selected?.id == body.id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        guard selected?.id == body.id, !demo else { throw BridgeError(tr("This workspace is no longer open.", "Cet espace n’est plus ouvert.", "Arbetsytan är inte längre öppen.")) }
         return try await engine.requestJSON("workspacePolicyPreview", body)
     }
 
     func activatePolicy(_ body: PolicySubmission) async throws -> PolicyOverview {
-        guard selected?.id == body.id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        guard selected?.id == body.id, !demo else { throw BridgeError(tr("This workspace is no longer open.", "Cet espace n’est plus ouvert.", "Arbetsytan är inte längre öppen.")) }
         return try await engine.requestJSON("workspacePolicyActivate", body)
     }
 
     func revokePolicy(for id: String, revision: Int) async throws -> PolicyOverview {
-        guard selected?.id == id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        guard selected?.id == id, !demo else { throw BridgeError(tr("This workspace is no longer open.", "Cet espace n’est plus ouvert.", "Arbetsytan är inte längre öppen.")) }
         return try await engine.requestJSON("workspacePolicyRevoke", PolicyRevocation(id: id, expectedRevision: revision))
     }
 
+    /// Workspace routes added by other modules (governance agents). Throws the bridge's own error when the route is absent.
+    func workspaceRequest<Result: Decodable>(_ action: String, for id: String, _ fields: [String: String] = [:]) async throws -> Result {
+        guard selected?.id == id, !demo else { throw BridgeError(tr("This workspace is no longer open.", "Cet espace n’est plus ouvert.", "Arbetsytan är inte längre öppen.")) }
+        var body = fields
+        body["id"] = id
+        return try await engine.request(action, body)
+    }
+
     func securityAction(_ action: String, fields: [String: String], for id: String) async throws {
-        guard selected?.id == id, !demo else { throw BridgeError("Cet espace n’est plus ouvert.") }
+        guard selected?.id == id, !demo else { throw BridgeError(tr("This workspace is no longer open.", "Cet espace n’est plus ouvert.", "Arbetsytan är inte längre öppen.")) }
         let route: String
         switch action {
         case "approve": route = "workspaceApprove"
         case "reject": route = "workspaceReject"
         case "suspend": route = "workspaceSuspend"
-        default: throw BridgeError("Action de sécurité inconnue.")
+        default: throw BridgeError(tr("Unknown security action.", "Action de sécurité inconnue.", "Okänd säkerhetsåtgärd."))
         }
         var body = fields
         body["id"] = id
         let result: SecurityActionResult = try await engine.request(route, body)
-        guard result.ok else { throw BridgeError("L’hôte n’a pas confirmé l’action.") }
+        guard result.ok else { throw BridgeError(tr("The host did not confirm the action.", "L’hôte n’a pas confirmé l’action.", "Värden bekräftade inte åtgärden.")) }
     }
 }
 
@@ -530,17 +543,17 @@ private extension WorkspaceDetails {
         let events = [
             SyncEvent(
                 id: "demo-1048", memberID: "alice", actor: "Alice", path: "design/tokens.json", at: now - 36_000,
-                decision: "allow", reason: "La règle autorise cette modification.",
+                decision: "allow", reason: tr("The rule allows this change.", "La règle autorise cette modification.", "Regeln tillåter ändringen."),
                 outcome: "ok", policyVerdict: "allow", policyRule: "scope.write", detectorVerdict: "not_run", latency: 118
             ),
             SyncEvent(
                 id: "demo-1047", memberID: "bob", actor: "Bob", path: "config/storage.yml", at: now - 156_000,
-                decision: "review", reason: "La configuration protégée attend une revue humaine.",
+                decision: "review", reason: tr("Protected configuration waits for human review.", "La configuration protégée attend une revue humaine.", "Skyddad konfiguration väntar på mänsklig granskning."),
                 outcome: "held", policyVerdict: "review", policyRule: "protected.review", detectorVerdict: "not_run", latency: 17
             ),
             SyncEvent(
                 id: "demo-1046", memberID: "sven", actor: "Sven", path: "admin/access.json", at: now - 462_000,
-                decision: "block", reason: "Le chemin est en dehors du périmètre d’écriture du membre.",
+                decision: "block", reason: tr("The path is outside the member’s write scope.", "Le chemin est en dehors du périmètre d’écriture du membre.", "Sökvägen ligger utanför medlemmens skrivbehörighet."),
                 outcome: "held", policyVerdict: "deny", policyRule: "scope.write", detectorVerdict: "not_run", latency: 9
             )
         ]

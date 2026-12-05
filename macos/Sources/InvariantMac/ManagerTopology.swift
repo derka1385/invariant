@@ -40,13 +40,13 @@ struct ManagerTopology: View {
                         .id("member-\(selectedMember)").accessibilityHidden(true).allowsHitTesting(false)
                 }
 
-                sectionTitle("Membres", in: map.members)
+                sectionTitle(tr("Members", "Membres", "Medlemmar"), in: map.members)
                 sectionTitle("SyncHack", in: map.host)
-                sectionTitle("Validation", in: map.gate)
-                sectionTitle("Destinations", in: map.database)
+                sectionTitle(tr("Approval", "Validation", "Godkännande"), in: map.gate)
+                sectionTitle(tr("Destinations", "Destinations", "Destinationer"), in: map.database)
 
                 if members.isEmpty && historicalActor == nil {
-                    Text("Aucun membre affiché")
+                    Text(tr("No member shown", "Aucun membre affiché", "Ingen medlem visas"))
                         .font(.caption).foregroundStyle(Brand.muted)
                         .frame(width: map.members.width, alignment: .leading)
                         .position(x: map.members.midX, y: map.host.midY)
@@ -58,13 +58,13 @@ struct ManagerTopology: View {
                         .position(x: rect.midX, y: rect.midY)
                 }
                 if let historicalActor {
-                    station(historicalActor, "Source archivée", icon: "clock", in: map.member(at: members.count))
+                    station(historicalActor, tr("Archived source", "Source archivée", "Arkiverad källa"), icon: "clock", in: map.member(at: members.count))
                 }
-                station("Hôte", details.online ? "Accessible" : "Hors ligne", icon: "server.rack", in: map.host)
-                station("Contrôle", details.gateTitle, icon: "checkmark.shield", in: map.gate, checkpoint: true)
-                station("Base de données", "Versions et journal SQLite", icon: "cylinder", in: map.database)
-                station("Évaluation IA", details.detectorTitle, icon: "arrow.up.right.square", in: map.detector)
-                station("Stockage", storageCaption, icon: "externaldrive", in: map.storage)
+                station(tr("Host", "Hôte", "Värd"), details.online ? tr("Reachable", "Accessible", "Nåbar") : tr("Offline", "Hors ligne", "Offline"), icon: "server.rack", in: map.host)
+                station(tr("Gate", "Contrôle", "Grind"), details.gateTitle, icon: "checkmark.shield", in: map.gate, checkpoint: true)
+                station(tr("Database", "Base de données", "Databas"), tr("Versions and SQLite journal", "Versions et journal SQLite", "Versioner och SQLite-journal"), icon: "cylinder", in: map.database)
+                station(tr("AI assessment", "Évaluation IA", "AI-bedömning"), details.detectorTitle, icon: "arrow.up.right.square", in: map.detector)
+                station(tr("Storage", "Stockage", "Lagring"), storageCaption, icon: "externaldrive", in: map.storage)
             }
         }
         .frame(height: boardHeight)
@@ -78,10 +78,10 @@ struct ManagerTopology: View {
     }
 
     private var storageCaption: String {
-        guard let storage = details.tracking?.storage else { return "Contenu de l’espace" }
-        let format = ByteCountFormatStyle(style: .file).locale(Locale(identifier: "fr_FR"))
+        guard let storage = details.tracking?.storage else { return tr("Workspace content", "Contenu de l’espace", "Arbetsytans innehåll") }
+        let format = ByteCountFormatStyle(style: .file).locale(AppLanguage.resolved.locale)
         let used = storage.usedBytes.formatted(format)
-        guard storage.quotaBytes > 0 else { return "\(used) · Sans quota" }
+        guard storage.quotaBytes > 0 else { return tr("\(used) · No quota", "\(used) · Sans quota", "\(used) · Ingen kvot") }
         return "\(used) / \(storage.quotaBytes.formatted(format))"
     }
 
@@ -102,22 +102,22 @@ struct ManagerTopology: View {
                 PresenceMark(presence: member.presence)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(member.name).font(.callout.weight(.medium)).lineLimit(1)
-                    Text(member.you ? "Cet appareil · \(member.presence.title.lowercased())" : member.presence.title)
+                    Text(member.you ? tr("This device · \(member.presence.title.lowercased())", "Cet appareil · \(member.presence.title.lowercased())", "Den här enheten · \(member.presence.title.lowercased())") : member.presence.title)
                         .font(.caption).foregroundStyle(Brand.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(selected ? Brand.accent.opacity(0.10) : Brand.surface, in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Brand.accent : Brand.rule) }
+            .background(selected ? Brand.accent.opacity(0.10) : Brand.surface, in: RoundedRectangle(cornerRadius: Space.radius))
+            .overlay { RoundedRectangle(cornerRadius: Space.radius).strokeBorder(selected ? Brand.accent : Brand.rule) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help([member.name, member.deviceName, member.presence.title].compactMap { $0 }.joined(separator: " · "))
         .accessibilityLabel([member.name, member.deviceName, member.presence.title, member.owner ? "responsable" : "membre"]
             .compactMap { $0 }.joined(separator: ", "))
-        .accessibilityHint("Filtre le journal sur ce membre")
+        .accessibilityHint(tr("Filters the journal to this member", "Filtre le journal sur ce membre", "Filtrerar journalen på medlemmen"))
         .accessibilityAddTraits(member.id == selectedMember ? .isSelected : [])
     }
 
@@ -137,8 +137,8 @@ struct ManagerTopology: View {
         .padding(.horizontal, 10)
         .frame(width: rect.width, height: rect.height, alignment: .leading)
         .foregroundStyle(checkpoint ? Brand.paper : Brand.ink)
-        .background(checkpoint ? Brand.hero : Brand.surface, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(checkpoint ? Brand.hero : Brand.rule) }
+        .background(checkpoint ? Brand.hero : Brand.surface, in: RoundedRectangle(cornerRadius: Space.radius))
+        .overlay { RoundedRectangle(cornerRadius: Space.radius).strokeBorder(checkpoint ? Brand.hero : Brand.rule) }
         .help("\(title) · \(detail)")
         .accessibilityElement(children: .combine)
         .position(x: rect.midX, y: rect.midY)

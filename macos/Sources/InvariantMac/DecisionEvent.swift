@@ -5,9 +5,9 @@ enum Decision: String, Decodable {
 
     var title: String {
         switch self {
-        case .allow: "Autorisée"
-        case .review: "À vérifier"
-        case .block: "Bloquée"
+        case .allow: tr("Allowed", "Autorisée", "Tillåten")
+        case .review: tr("Needs review", "À vérifier", "Granskas")
+        case .block: tr("Blocked", "Bloquée", "Blockerad")
         }
     }
 
@@ -35,7 +35,7 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     }
 
     var title: String {
-        decision?.title ?? "Tout"
+        decision?.title ?? tr("All", "Tout", "Alla")
     }
 
     var symbol: String {
@@ -177,15 +177,15 @@ struct DecisionEvent: Identifiable {
             }
 
             let status: String = if waiting != nil {
-                "En attente de validation"
+                tr("Awaiting approval", "En attente de validation", "Väntar på godkännande")
             } else if let answer {
-                if answer.action == "reject" { "Rejetée" }
-                else if answer.outcome == "published" { "Approuvée et publiée" }
-                else { "Validation refusée par l’hôte" }
+                if answer.action == "reject" { tr("Rejected", "Rejetée", "Avvisad") }
+                else if answer.outcome == "published" { tr("Approved and published", "Approuvée et publiée", "Godkänd och publicerad") }
+                else { tr("Approval refused by the host", "Validation refusée par l’hôte", "Godkännandet nekades av värden") }
             } else if record.outcome == "held" {
-                record.decision == .review ? "La demande ne peut plus être approuvée" : "Publication bloquée"
+                record.decision == .review ? tr("The request can no longer be approved", "La demande ne peut plus être approuvée", "Begäran kan inte längre godkännas") : tr("Publication blocked", "Publication bloquée", "Publicering blockerad")
             } else {
-                record.outcome == "ok" || record.outcome == "merged" ? "Publiée" : "Publication non confirmée"
+                record.outcome == "ok" || record.outcome == "merged" ? tr("Published", "Publiée", "Publicerad") : tr("Publication not confirmed", "Publication non confirmée", "Publicering ej bekräftad")
             }
 
             return Self(
@@ -195,11 +195,11 @@ struct DecisionEvent: Identifiable {
                 date: Date(timeIntervalSince1970: record.at / 1000),
                 decision: decision,
                 status: status,
-                reason: record.reason,
+                reason: localizedReason(record.reason, rules: response?.policy?.rule_ids),
                 policyVerdict: verdictTitle(response?.policy?.verdict),
-                policyRule: response?.policy?.rule_ids?.joined(separator: ", ") ?? "Règle de l’hôte",
+                policyRule: response?.policy?.rule_ids?.joined(separator: ", ") ?? tr("Host rule", "Règle de l’hôte", "Värdregel"),
                 detectorVerdict: verdictTitle(response?.detector?.verdict),
-                detectorModel: response?.detector?.model_version ?? "Aucun modèle signalé",
+                detectorModel: response?.detector?.model_version ?? tr("No model reported", "Aucun modèle signalé", "Ingen modell angiven"),
                 latency: response?.latency_ms.map { Int($0) },
                 pending: waiting,
                 groupSize: waiting?.group.map { group in overview.pending.count { $0.group == group } } ?? 1
@@ -207,17 +207,28 @@ struct DecisionEvent: Identifiable {
         }
     }
 
+    /// The host writes its reasons in one language. Reasons from known rules are shown in the app's language.
+    static func localizedReason(_ reason: String, rules: [String]?) -> String {
+        switch rules?.first {
+        case "local.owner_review":
+            tr("The workspace owner must check this change before it is published.", "Le responsable de l’espace doit vérifier cette modification avant publication.", "Arbetsytans ägare måste granska ändringen innan den publiceras.")
+        case "local.unreviewable":
+            tr("The local gate cannot check this change (conflict, binary or too large).", "Le contrôle local ne peut pas vérifier cette modification (conflit, contenu binaire ou trop volumineux).", "Den lokala grinden kan inte granska ändringen (konflikt, binärt eller för stort).")
+        default: reason
+        }
+    }
+
     static func verdictTitle(_ verdict: String?) -> String {
         switch verdict {
-        case "allow": "Autorisation"
-        case "review": "Revue humaine"
-        case "deny", "block": "Refus"
-        case "safe": "Risque faible"
-        case "risky": "Risque signalé"
-        case "unknown": "Incertaine"
-        case "error": "Indisponible"
-        case nil, "not_run": "Non exécutée"
-        default: verdict ?? "Inconnu"
+        case "allow": tr("Allow", "Autorisation", "Tillåt")
+        case "review": tr("Human review", "Revue humaine", "Mänsklig granskning")
+        case "deny", "block": tr("Deny", "Refus", "Neka")
+        case "safe": tr("Low risk", "Risque faible", "Låg risk")
+        case "risky": tr("Risk flagged", "Risque signalé", "Risk flaggad")
+        case "unknown": tr("Uncertain", "Incertaine", "Osäker")
+        case "error": tr("Unavailable", "Indisponible", "Otillgänglig")
+        case nil, "not_run": tr("Not run", "Non exécutée", "Ej körd")
+        default: verdict ?? tr("Unknown", "Inconnu", "Okänd")
         }
     }
 }

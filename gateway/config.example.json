@@ -1,0 +1,14 @@
+{
+  "policy": "policy/demo.pl",
+  "home": "../.gateway-home",
+  "approval_ttl_s": 900,
+  "policy_timeout_s": 2,
+  "upstream_timeout_s": 60,
+  "detector_url": null,
+  "providers": {
+    "mock-openai":    {"api": "openai",    "base_url": "http://127.0.0.1:18490", "mock": true},
+    "mock-anthropic": {"api": "anthropic", "base_url": "http://127.0.0.1:18490", "mock": true},
+    "openai":         {"api": "openai",    "base_url": "https://api.openai.com",    "key_env": "OPENAI_API_KEY"},
+    "anthropic":      {"api": "anthropic", "base_url": "https://api.anthropic.com", "key_env": "ANTHROPIC_API_KEY"}
+  }
+}

@@ -11,3 +11,4 @@ landing/downloads/*.zip
 __pycache__/
 agentdog/upstream/
 agentdog/models/
+.gateway-home/

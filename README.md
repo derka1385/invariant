@@ -126,6 +126,7 @@ synchack/                      SyncHack copy with the gate (how to run: synchack
 macos/                         Security Center app (macos/build-app.sh)
 policy/                        draft Prolog decision service, for Bhavik (policy/README.md)
 agentdog/                      draft AgentDoG adapter, for person 1 (docs/agentdog-setup.md)
+gateway/                       LLM Security Gateway: Prolog-governed proxy to OpenAI/Anthropic APIs (gateway/README.md)
 evaluation/                    T01–T14 bench: baseline, mock, Prolog, AgentDoG, hybrid (evaluation/README.md)
 docs/order-of-operations.txt   plan, shared contract, test matrix
 docs/security-contract.md      what the host sends and enforces, audit chain, purge

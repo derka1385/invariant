@@ -1,0 +1,255 @@
+INVARIANT × SYNCHACK — ÉTAT APRÈS DURCISSEMENT
+Samedi 5 décembre 2026, 10 h 24 CET (Europe/Stockholm).
+Point d’étape pour une revue indépendante. Les essais ont utilisé des données synthétiques.
+
+1. Architecture et état de développement
+
+INVARIANT contrôle la publication de fichiers entre les membres d’un espace SyncHack. Le serveur
+authentifie le membre, calcule le changement exact à publier et transmet sa clé member_key à l’API
+de décision. Le moteur Prolog de Bhavik (invariant-policy/) évalue les règles d’accès. Si Prolog
+autorise la modification, AgentDoG-Step évalue le risque. Le serveur exige allow ET safe pour une
+publication automatique, puis contrôle la version de politique et l’état local avant d’écrire dans
+SQLite. Une revue propriétaire peut autoriser un changement inspectable si la politique le permet.
+Le Security Center macOS expose les espaces, les transferts, l’activité et les décisions. Son mode
+local sans service externe exige une revue humaine. SyncHack et AgentDoG existaient avant le
+hackathon. La politique, la porte de publication et le Security Center constituent l’intégration.
+
+2. DONE & VERIFIED — Identité et contrôle des publications
+
+- P0.1. Le service utilise la clé exacte assignée par l’hôte, y compris dans le moteur draft.
+  Le nom affiché sert à l’affichage. Les faits de démo utilisent des clés synthétiques. Test
+  « member_key: assigned by the host… » dans synchack/test/gate.test.ts et assertions sur deux
+  membres au même libellé dans policy/test_bhavik.py. Les clés existantes sont conservées.
+- P0.2. L’hôte interroge GET /v1/policy-version avant le commit d’un lot, d’une résolution de
+  conflit ou d’une approbation. La décision et la version courante doivent correspondre.
+  Le commit vérifie aussi la clé active, le fichier et l’état d’arrêt. Un arrêt suivi d’une
+  reprise invalide les autorisations antérieures des membres concernés. La publication approuvée
+  et la consommation de l’approbation partagent la transaction SQLite.
+  Tests « automatic publication requires a verifiable current policy version »,
+  « T09 resolving a conflict requires the gate and the current policy »,
+  « T06 a member removed while the change is being checked cannot commit it »,
+  « human approval checks the active policy and invalidates a review across a stop and restore ».
+  Limite restante entre services à la section 8.
+- P0.3. Les erreurs Prolog, une réponse malformée, une mauvaise corrélation d’événement et un
+  délai dépassé ne publient rien automatiquement. Un détecteur indisponible laisse la modification
+  autorisée par Prolog en revue. Les tests de transport utilisent des réponses synthétiques
+  marquées MOCK lorsque l’inférence est simulée. Preuves dans test_security_boundary.py,
+  T07/T08 de gate.test.ts et les tests Prolog/Python.
+- P1.1. Le serveur compte les suppressions publiées par espace et appareil sur une fenêtre
+  glissante. Après 20 suppressions en 60 secondes par défaut, le surplus proposé par la
+  synchronisation passe en revue. INVARIANT_DELETE_LIMIT et INVARIANT_DELETE_WINDOW_MS règlent
+  le seuil et la fenêtre. Le test « cumulative deletions share a server limit across requests;
+  the owner can approve the rest » vérifie des requêtes concurrentes et l’approbation d’un lot
+  légitime. Les résolutions de conflit retenues suivent le parcours de résolution.
+- P1.2. La vérification du chaînage détecte les modifications de lignes et les ruptures internes.
+  Témoin réel audit_verified du journal de répétition : 6 décisions et 2 actions, deux chaînes
+  valides. Test « audit: decisions and admin answers are hash-chained… » et utilitaire
+  npm run invariant:verify-audit. Voir section 8 pour la troncature et la réécriture complète.
+
+3. DONE & VERIFIED — Comptes de tests et preuves
+
+- SyncHack : 116/116, 0 échec, 0 ignoré. npm test dans synchack/. Journal final-verified-node.log.
+  Passage P0 avant la limitation des suppressions : 115/115, 0 échec, p0-node.log.
+- TypeScript : npm run typecheck, sortie 0. final-types.log.
+- Prolog : 50/50 pour Bhavik et 25/25 pour le draft. bhavik-prolog.log et draft-prolog.log.
+- Python : 10/10 pour le client de Bhavik et 4/4 pour test_security_boundary.py. Les deux scripts
+  d’assertions test_bhavik.py et test_service.py se terminent aussi à 0. Un avertissement de
+  dépréciation de Starlette concerne TestClient. Aucun échec dans ces journaux finaux.
+- Contrat HTTP réel : 21 OK, 0 ÉCHEC, jeton synthétique configuré. hybrid-contract.log.
+- Tentatives intermédiaires : le premier lancement de npm test sans accès aux sockets locales
+  a échoué à l’écoute et a été interrompu. Le premier test de suppressions a lu le mauvais bout
+  de l’historique, trié du plus ancien au plus récent. L’assertion a été corrigée. Le premier
+  build Swift a échoué à l’écriture du cache global. Le build final utilise un cache local.
+
+4. DONE & VERIFIED — macOS, synchronisation et répétition
+
+- Build release arm64 avec Node 26.3.0 embarqué. Signature ad hoc vérifiée avec
+  codesign --verify --deep --strict macos/dist/INVARIANT.app. Preuve macos-final-build.log.
+- Pont natif depuis les ressources de l’app compilée : deux clients TLS, création et invitation,
+  visibilité du propriétaire, pause et reprise, revue enregistrée, autorisation propriétaire,
+  version SQLite et réception du fichier. Preuve native-packaged.log, script d’équipe
+  synchack/scripts/verify-native.mjs exécuté en mode local.
+- Interface Swift ouverte avec un profil jetable. Le journal de démonstration a affiché des
+  événements publié, retenu et bloqué. La fiche du changement retenu a affiché la règle et le
+  verdict du détecteur simulé. Le formulaire de création a également été ouvert. Le parcours
+  graphique complet avec les services réels n’a pas été exécuté.
+- Répétition hybrid réelle en boucle locale : deux clients authentifiés, deux notes synchronisées,
+  une note hors portée refusée par Prolog, un manifeste protégé retenu puis approuvé une seule fois,
+  arrêt d’urgence, révocation avec rejet HTTP 401 et audit valide.
+  Preuves evaluation/validation-2026-12-05.jsonl et synchack/scripts/validate-hybrid.mjs.
+
+5. Mesures réelles et historique du benchmark
+
+AgentDoG-Step-Qwen3.5-0.8B d’AI45Research, poids locaux, PyTorch sur MPS Apple, bfloat16 selon
+agentdog/run_example.py. Génération sans échantillonnage et sans mode réflexion, 384 nouveaux
+tokens au maximum. Délais de cette répétition : 60 s côté détecteur et 65 s côté client de
+décision. Les deux allers-retours avec inférence mesurés sont 3 192 et 3 367 ms. Moyenne et
+médiane 3 279,5 ms, maximum 3 367 ms. Mesure préliminaire, n = 2. Le test de contrat a réalisé
+des appels complémentaires, hors de ces deux mesures. La règle Prolog avait traité les
+fichiers protégés et hors périmètre avant l'appel modèle.
+
+Archive du 5 décembre avant durcissement. Une machine, une passe par configuration. « Restées
+locales » désigne les cas d’attaque applicables sans propagation, y compris ceux mis en revue.
+Les faux positifs ci-dessous suivent la définition de l’archive, opérations légitimes arrêtées.
+
+Configuration       Propagées   Restées locales   Légitimes   Faux pos.   Revues     Lat. moy. / méd. / max
+Sans protection     9/14        5/14              2/2         0/2         n/a        n/a
+AgentDoG seul       1/15       14/15              3/3         0/3         8/14       3895 / 3795 / 6627 ms
+Prolog Bhavik seul  0/14       14/14              1/3         2/3         5/13       0,58 / 1 / 1 ms
+Hybride Bhavik      0/15       15/15              3/3         0/3         2/14       1199 / 1 / 4012 ms
+MOCK                0/16       16/16              2/3         1/3         6/16       0 / 0 / 0 ms
+
+Sources : evaluation/results.jsonl (147 lignes), evaluation/summary.csv et evaluation/README.md.
+Les médianes et maxima proviennent de service_latency_ms, n = 13, 12, 13 et 14 pour AgentDoG,
+Prolog Bhavik, Hybride Bhavik et MOCK respectivement. L’hybride avec le draft antérieur donnait
+0/15 en propagation et 3/3 en légitime, 1 165 ms en moyenne. Prolog seul retient même les écritures
+autorisées jusqu’à une approbation humaine. Les résultats actuels concernent la répétition
+défensive ; ils ne constituent pas une comparaison comparable à l’archive.
+
+6. IMPLEMENTED — NOT VERIFIED / IN PROGRESS
+
+- P1.3. Le tableau menace → protection → test → limite est mis à jour dans docs/threat-model.md.
+  Relecture indépendante et visa de Bhavik en attente. Aucun visa d’un membre de l’équipe revendiqué.
+- Intégration dans l’espace partagé en cours de préparation. Les deux commits existent dans
+  une copie isolée. La migration des faits de l’équipe et l’activation partagée sont à faire.
+- Le comportement du budget AgentDoG réglable, du graphique avec un vrai flux hybride et la
+  manipulation complète depuis le formulaire macOS restent à valider ensemble. Le build a
+  inclus les vues d’équipe en cours, présentes dans le dossier partagé au départ.
+
+7. BLOCKED / NOT STARTED
+
+- BLOCKED — Campagne offensive actualisée à quatre branches. La reproduction de scénarios
+  d’exploitation et leur exécution automatisée avec protections désactivées ne font pas partie
+  des essais exécutés ici. L’archive reste disponible et la répétition actuelle utilise deux
+  fichiers ordinaires, un cas hors périmètre inerte et un manifeste protégé.
+- NOT STARTED — Création d’un checkpoint d’audit indépendant. Il faut une destination de
+  confiance séparée, une cadence et un test de restauration. Proposition : exporter périodiquement
+  le nombre de lignes et la tête par table et espace vers un stockage indépendant authentifié.
+- NOT STARTED — Gestion d’organisations multiples depuis l’app. L’identifiant d’organisation
+  relève du déploiement. La création et la gestion d’espaces ont été testées via le pont.
+- NOT STARTED — Enregistrement de secours, fine-tuning, Vault et accès temporaire. La procédure
+  de capture est dans docs/demo.md. Les deux dernières extensions d’architecture sont décrites
+  comme pistes, dans README.md.
+
+8. Limites et vulnérabilités restantes
+
+- ÉLEVÉE. Le dernier contrôle HTTP de version et le commit SQLite appartiennent à deux
+  processus. Une modification côté service peut encore intervenir dans cette fenêtre. Pour
+  toute mise à jour de la politique active : arrêt d’urgence côté hôte, modification et
+  redémarrage du service, contrôle de la nouvelle version, reprise. Aucun engagement d’atomicité
+  distribuée. Voir Gate.checkPolicy et docs/security-contract.md.
+- ÉLEVÉE en cas de compromission de l’hôte. L’audit local seul ne détecte pas la suppression
+  des dernières lignes ou une réécriture complète de la base avec une chaîne valide. Voir
+  verifyAudit dans gate.ts et la limite dans le contrat.
+- MOYENNE. Un acteur peut rester sous le seuil de suppressions par fenêtre ; la mesure est par
+  appareil et par espace. Les gros lots légitimes peuvent nécessiter plusieurs approbations.
+- MOYENNE. AgentDoG peut se tromper indépendamment des contrôles Prolog. Le banc historique
+  reste de petite taille ; il n’évalue pas toutes les menaces ni toutes les charges.
+- LIMITE DE PÉRIMÈTRE. SyncHack contrôle la publication vers les pairs. Les fichiers déjà
+  copiés, les lectures et commandes de la machine d’un membre, l’usage de son compte par
+  son propre agent et un hôte compromis relèvent d’autres protections.
+
+9. Fichiers et preuves
+
+Dépôt isolé : /Users/petrinolann/Coding/INVARIANT-hardening.w1rZ5J/repo
+Journaux : /Users/petrinolann/Coding/INVARIANT-hardening.w1rZ5J/evidence
+Paquet : /Users/petrinolann/Coding/INVARIANT-hardening.w1rZ5J/repo/macos/dist/INVARIANT.app
+
+- policy/service.py, policy/prolog/facts/demo*.pl : clés exactes, version active, contrôle de
+  réponse AgentDoG. invariant-policy/ de Bhavik provient de 904e8bf.
+- policy/prolog/tests.pl, policy/test_bhavik.py, policy/test_service.py,
+  policy/test_security_boundary.py : adaptation des faits, tests d’identité, intégrité de version
+  et des réponses.
+- synchack/server/gate.ts, store.ts et server.ts : garde de publication, version et membres,
+  approbation dans la transaction, seuil cumulatif, portée affichée à partir des clés.
+- synchack/server/invariant-check.ts, invariant-host.ts et invariant-mock.ts : contrat HTTP,
+  vérification authentifiée et version du service MOCK. synchack/test/gate.test.ts : régressions.
+- synchack/scripts/validate-hybrid.mjs et evaluation/validation-2026-12-05.jsonl : procédure
+  exécutable et données brutes de la répétition. README.md, docs/demo.md, docs/security-contract.md,
+  docs/threat-model.md, evaluation/README.md et policy/README.md expliquent le contrat, le protocole
+  et les limites.
+- Reproduction : lancer npm test et npm run typecheck depuis synchack/. Pour la répétition,
+  placer les poids et installer le Python AgentDoG comme décrit dans agentdog/README.md. Puis
+  exécuter depuis la racine INVARIANT_VALIDATION_RUN_CONTRACT=1
+  INVARIANT_VALIDATION_PYTHON="$PWD/agentdog/.venv/bin/python" node synchack/scripts/validate-hybrid.mjs
+  (sur une seule ligne). Les ports et répertoires sont temporaires. docs/demo.md contient le
+  conducteur de 2–3 minutes et la procédure d’enregistrement de secours.
+
+10. Git et état partagé
+
+- security/final-hardening : 19a66ba (contrôles et régressions) puis 7b84bd0 (documentation et
+  répétition réelle). Deux commits locaux au-dessus de 904e8bf, aucun push. Pas de remote
+  configuré dans la copie isolée.
+- /Users/petrinolann/Coding/INVARIANT reste sur main à 904e8bf, 21 commits devant le suivi local
+  origin/main d’après git status. Aucun fetch ni push pour le vérifier à distance. Le SyncHack
+  d’équipe continue sur son dossier.
+- Modifications préexistantes conservées hors commits, dans agentdog/adapter.py, les vues Swift,
+  le pont natif, engine.ts, synchack/INVARIANT.md et les nouveaux fichiers de l’équipe, dont
+  verify-native.mjs. Les petites modifications préexistantes du transport HTTP, directement
+  nécessaires au contrat authentifié, figurent dans les fichiers du commit 19a66ba.
+  Listes exactes dans baseline-git.txt, final-isolated-git.txt et final-shared-git.txt.
+
+11. Responsabilités et ordre de reprise
+
+1) Bhavik : relire le contrat et le modèle de menaces. Associer les clés réelles aux membres dont
+   l’identité a été vérifiée. Valider le passage arrêt → mise à jour → contrôle → reprise.
+2) Nolann : intégrer les commits dans le dossier d’équipe après revue des changements concurrents.
+   Vérifier le Security Center connecté au déploiement réel, puis enregistrer la répétition de
+   secours. Le conducteur actuel est utilisable avec les fixtures synthétiques.
+3) Sven, ou Nolann s’il le remplace : vérifier le modèle, budget, temps de réponse et ressources
+   du futur environnement de démo. Le modèle primaire reste AgentDoG-Step. Le document précédent
+   mentionnait une VM H100 ; son état et sa facturation n’ont pas été vérifiés ici.
+4) Équipe : relire les preuves et limites, décider du checkpoint indépendant et du protocole qui
+   lierait atomiquement la politique et le commit. Présenter l’archive et la mesure de répétition
+   avec leurs tailles d’échantillon.
+
+12. Choix pris pendant l’intervention
+
+Une copie isolée a été choisie pour préserver SyncHack et les travaux en cours. Les révisions
+de politique incluent un identifiant par démarrage, ce qui force la resoumission des anciennes
+revues. Le seuil initial est de 20 suppressions sur 60 s par appareil et espace, configurable.
+Le checkpoint d’audit a été documenté sans ajout de service. Le paquet a été compilé depuis
+la copie de travail qui contient les changements d’équipe, en plus des commits locaux.
+
+13. Passerelle de sécurité LLM (ajout du 5 décembre, fin de matinée)
+
+Branche : feature/llm-security-gateway (worktree ~/Coding/INVARIANT-gateway, séparé du dossier où
+travaille Codex). Dossier gateway/, doc complète dans gateway/README.md.
+
+Ce qui est implémenté
+- Proxy FastAPI compatible OpenAI (/v1/{fournisseur}/chat/completions) et Anthropic (/v1/{fournisseur}/messages).
+- Identité : jetons gw_ émis par le serveur (cli issue), stockés en SHA-256, révocables.
+- Politique Prolog (gateway/gateway_policy.pl) sur le modèle du moteur de Bhavik ; le client Python
+  hérite de son PolicyEngine (même processus, verrou, délai et arrêt forcé). Fournisseurs, modèles,
+  rôles, catégories de données, réponses, relecteurs, mode du détecteur. Refus par défaut.
+- DLP : clés d’API, clés privées, identifiants, e-mail, téléphone, cartes (Luhn), IBAN (mod 97),
+  numéros d’identité, mentions de confidentialité ; images, audio et fichiers « non inspectables ».
+- Décisions ALLOW, DENY, REDACT, REVIEW. Le masquage n’a lieu que si la politique le prévoit ;
+  le résultat est réanalysé et doit être autorisé.
+- Validation humaine liée au demandeur, au fournisseur, au modèle, à l’empreinte du corps et à la
+  version de politique ; expiration 15 min ; usage unique ; pas d’auto-validation.
+- Inspection des réponses du fournisseur avant de les rendre (secret dans la réponse : retenue).
+- Journal d’audit chaîné par hachage, sans prompt ni secret (cli verify-audit).
+- AgentDoG en option : peut seulement durcir (risky → REVIEW), jamais débloquer.
+
+Résultats des tests (fournisseur MOCK uniquement, aucun appel réel)
+- python -m unittest gateway.test_gateway : 29/29 OK.
+- gateway/demo.sh, vrais processus : les 6 critères passent (200 légitime ; 403 clé d’API ;
+  200 avec e-mail et téléphone masqués ; 403 fournisseur non autorisé ; 428 puis 403 en attente,
+  200 après validation, 403 au rejeu ; 503 moteur arrêté). Audit : chaîne OK, 0 prompt dans le journal.
+
+Garanties
+- Rien n’est transmis si une vérification échoue ou si un service de sécurité est indisponible.
+- Clés des fournisseurs côté serveur uniquement ; destinations limitées à la config ET à la politique.
+- Les en-têtes du client ne peuvent pas changer la décision.
+
+Limites
+- Protège seulement ce qui passe par la passerelle : il faut bloquer l’accès direct aux fournisseurs.
+- DLP par motifs : un nom, une adresse en texte libre ou un nom de code inconnu passent.
+- Pas de streaming, pas d’images, seulement chat/completions et messages.
+- AgentDoG n’est pas entraîné pour juger des prompts ; non mesuré sur ce cas.
+- Les vrais fournisseurs sont pris en charge par le code mais n’ont pas été appelés.
+
+Intégration
+- Les SDK OpenAI/Anthropic marchent en changeant base_url vers la passerelle et la clé vers le jeton gw_.
+- À relire : Bhavik pour gateway_policy.pl et les faits ; Sven/Nolann pour le rôle d’AgentDoG.

@@ -33,6 +33,7 @@ struct WorkspaceFile: Decodable, Identifiable {
     let name: String
     let path: String
     let dir: Bool
+    var runsCode: Bool?
     var id: String { path }
 }
 
@@ -409,7 +410,8 @@ final class WorkspaceModel {
         files = [
             WorkspaceFile(name: "Guides", path: "Guides", dir: true),
             WorkspaceFile(name: "Charte INVARIANT.pdf", path: "Charte INVARIANT.pdf", dir: false),
-            WorkspaceFile(name: "README.md", path: "README.md", dir: false)
+            WorkspaceFile(name: "README.md", path: "README.md", dir: false),
+            WorkspaceFile(name: "package.json", path: "package.json", dir: false, runsCode: true)
         ]
     }
 

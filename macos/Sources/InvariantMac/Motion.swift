@@ -56,10 +56,12 @@ private struct Reveal: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .opacity(shown ? 1 : 0)
+            .opacity(shown || reduceMotion ? 1 : 0)
             .offset(y: shown || reduceMotion ? 0 : 12)
             .onAppear {
-                withAnimation(.smooth(duration: reduceMotion ? 0.2 : 0.6).delay(Double(min(order, 8)) * 0.06)) { shown = true }
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.6).delay(Double(min(order, 8)) * 0.06)) {
+                    shown = true
+                }
             }
     }
 }
@@ -68,16 +70,17 @@ extension View {
     func reveal(_ order: Int = 0) -> some View { modifier(Reveal(order: order)) }
 }
 
-/// Plain rows that answer the pointer: a faint fill and a nudge of the trailing chevron.
+/// A subtle background and press feedback for selectable rows.
 struct HoverRow: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(Brand.accent.opacity(configuration.isPressed ? 0.12 : hovering ? 0.06 : 0))
-            .scaleEffect(configuration.isPressed ? 0.995 : 1)
-            .animation(.snappy(duration: 0.18), value: hovering)
-            .animation(.snappy(duration: 0.12), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.995 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: hovering)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.12), value: configuration.isPressed)
             .onHover { hovering = $0 }
     }
 }

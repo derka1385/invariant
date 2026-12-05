@@ -5,6 +5,7 @@ struct WorkspaceTransitView: View {
     let space: Workspace
     let showReview: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var snapshot: WorkspaceTransit?
     @State private var problem: String?
     @State private var working = false
@@ -48,15 +49,8 @@ struct WorkspaceTransitView: View {
 
             if let snapshot = displayedSnapshot {
                 statusBand(snapshot)
-                if let transfer = snapshot.transfer {
-                    activityGroup(transfer.direction == "send" ? "Envoi ou validation en cours" : "Réception en cours",
-                                  symbol: transfer.direction == "send" ? "arrow.up" : "arrow.down", paths: transfer.paths)
-                }
-                if !snapshot.pending.isEmpty {
-                    activityGroup("En attente sur ce Mac", symbol: "clock", paths: snapshot.pending)
-                }
-                if !snapshot.conflicts.isEmpty {
-                    activityGroup("Conflits signalés", symbol: "arrow.triangle.branch", paths: snapshot.conflicts)
+                if snapshot.transfer != nil || !snapshot.pending.isEmpty || !snapshot.conflicts.isEmpty {
+                    activity(snapshot)
                 }
                 if !snapshot.errors.isEmpty {
                     attention(snapshot.errors)
@@ -133,17 +127,45 @@ struct WorkspaceTransitView: View {
         .background(Brand.hero, in: RoundedRectangle(cornerRadius: 12))
     }
 
-    private func activityGroup(_ title: String, symbol: String, paths: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Label(title, systemImage: symbol).font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(paths, id: \.self) { path in
-                Text(path).font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(Brand.muted).textSelection(.enabled)
+    private func activity(_ snapshot: WorkspaceTransit) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("File de transferts")
+                .font(.headline).accessibilityAddTraits(.isHeader)
+                .padding(14)
+            if let transfer = snapshot.transfer {
+                transferRows(transfer.paths, status: transfer.direction == "send" ? .sending : .receiving)
             }
+            transferRows(snapshot.pending, status: .pending)
+            transferRows(snapshot.conflicts, status: .conflict)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(15)
         .background(Brand.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.rule).allowsHitTesting(false) }
+    }
+
+    private func transferRows(_ paths: [String], status: TransferStatus) -> some View {
+        ForEach(paths, id: \.self) { path in
+            Divider().padding(.horizontal, 14)
+            HStack(spacing: 10) {
+                Image(systemName: status.symbol)
+                    .frame(width: 17)
+                    .foregroundStyle(status.color)
+                    .accessibilityHidden(true)
+                Text(path)
+                    .font(.system(.callout, design: .monospaced))
+                    .lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled)
+                Spacer(minLength: 8)
+                Text(status.title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(status.color)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(status.background, in: Capsule())
+                    .fixedSize()
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private func attention(_ issues: [WorkspaceTransit.Issue]) -> some View {
@@ -155,10 +177,14 @@ struct WorkspaceTransitView: View {
                     Button("Ouvrir les modifications", systemImage: "arrow.up.right", action: showReview).buttonStyle(.borderless)
                 }
             }
-            ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
-                DisclosureGroup(issue.path.isEmpty ? "Synchronisation" : issue.path) {
+            ForEach(issues, id: \.path) { issue in
+                DisclosureGroup {
                     Text(issue.message).font(.callout).foregroundStyle(Brand.muted)
                         .textSelection(.enabled).padding(.bottom, 6)
+                } label: {
+                    Label(issue.path.isEmpty ? "Synchronisation" : issue.path, systemImage: "exclamationmark.circle")
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(Brand.status(.review).foreground)
                 }
             }
         }
@@ -168,30 +194,47 @@ struct WorkspaceTransitView: View {
     }
 
     private func terminal(_ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let visible = journalEntries(lines).prefix(journalExpanded ? 40 : 9)
+
+        return VStack(alignment: .leading, spacing: 0) {
             Text("Journal de ce Mac").font(.headline).accessibilityAddTraits(.isHeader)
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.white.opacity(0.08))
-            if lines.isEmpty {
-                Text("Les premiers transferts apparaîtront ici.").foregroundStyle(Brand.paper.opacity(0.78)).padding(14)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(lines.prefix(journalExpanded ? 40 : 9).enumerated()), id: \.offset) { _, line in
-                        Text(line).textSelection(.enabled).foregroundStyle(ink(line))
-                    }
-                    if lines.count > 9 {
-                        Button(journalExpanded ? "Voir moins" : "Afficher toutes les lignes") { journalExpanded.toggle() }
-                            .buttonStyle(.borderless).tint(Brand.paper)
-                    }
+            VStack(alignment: .leading, spacing: 8) {
+                if lines.isEmpty {
+                    Text("Les premiers transferts apparaîtront ici.")
+                        .font(.callout)
+                        .foregroundStyle(Brand.paper.opacity(0.78))
                 }
-                .font(.system(.callout, design: .monospaced))
-                .padding(14)
+                ForEach(visible) { entry in
+                    Text(entry.line).textSelection(.enabled).foregroundStyle(ink(entry.line))
+                        .transition(reduceMotion ? .identity : .asymmetric(
+                            insertion: .move(edge: .top).combined(with: .opacity),
+                            removal: .opacity
+                        ))
+                }
+                if lines.count > 9 {
+                    Button(journalExpanded ? "Voir moins" : "Afficher toutes les lignes") { journalExpanded.toggle() }
+                        .buttonStyle(.borderless).tint(Brand.paper)
+                }
             }
+            .font(.system(.callout, design: .monospaced))
+            .padding(14)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: lines)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Brand.paper)
         .background(Brand.hero, in: RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func journalEntries(_ lines: [String]) -> [JournalEntry] {
+        // Number duplicate messages from oldest to newest so new lines don't reuse a visible row.
+        var occurrences: [String: Int] = [:]
+        return lines.reversed().map { line in
+            occurrences[line, default: 0] += 1
+            return JournalEntry(line: line, occurrence: occurrences[line, default: 0])
+        }.reversed()
     }
 
     private func ink(_ line: String) -> Color {
@@ -213,10 +256,55 @@ struct WorkspaceTransitView: View {
     }
 }
 
+private enum TransferStatus {
+    case sending, receiving, pending, conflict
+
+    var title: String {
+        switch self {
+        case .sending: "Envoi ou validation"
+        case .receiving: "Réception"
+        case .pending: "En attente"
+        case .conflict: "En conflit"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .sending: "arrow.up.circle"
+        case .receiving: "arrow.down.circle"
+        case .pending: "clock"
+        case .conflict: "arrow.triangle.branch"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .sending, .receiving: Brand.accent
+        case .pending: Brand.muted
+        case .conflict: Brand.status(.review).foreground
+        }
+    }
+
+    var background: Color {
+        switch self {
+        case .sending, .receiving: Brand.accent.opacity(0.10)
+        case .pending: Brand.canvas
+        case .conflict: Brand.status(.review).background
+        }
+    }
+}
+
+private struct JournalEntry: Identifiable, Hashable {
+    let line: String
+    let occurrence: Int
+    var id: Self { self }
+}
+
 private extension WorkspaceTransit {
     static var example: Self {
-        Self(mode: .live, online: true, available: true, transfer: nil, deletionHold: false,
-             pending: ["Guides/accueil.md"], conflicts: [], errors: [],
+        Self(mode: .live, online: true, available: true,
+             transfer: Transfer(direction: "send", paths: ["Design/composants.json"]), deletionHold: false,
+             pending: ["Guides/accueil.md"], conflicts: ["Guides/prise-en-main.md"], errors: [],
              journal: ["09:42:18 ↑ design/tokens.json (v3)", "09:41:06 ↓ Guides/prise-en-main.md", "09:40:00 Connexion à l’hôte"])
     }
 }

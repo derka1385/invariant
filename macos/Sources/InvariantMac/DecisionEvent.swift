@@ -207,13 +207,15 @@ struct DecisionEvent: Identifiable {
         }
     }
 
-    private static func verdictTitle(_ verdict: String?) -> String {
+    static func verdictTitle(_ verdict: String?) -> String {
         switch verdict {
         case "allow": "Autorisation"
         case "review": "Revue humaine"
         case "deny", "block": "Refus"
         case "safe": "Risque faible"
         case "risky": "Risque signalé"
+        case "unknown": "Incertaine"
+        case "error": "Indisponible"
         case nil, "not_run": "Non exécutée"
         default: verdict ?? "Inconnu"
         }

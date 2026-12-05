@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct AccessView: View {
     let model: WorkspaceModel
@@ -41,7 +42,7 @@ struct AccessView: View {
                         } label: {
                             fileRow(file)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(HoverRow())
                         .accessibilityHint(file.dir ? "Ouvre ce dossier" : "Affiche ce fichier dans le Finder")
                     }
                     if file.id != model.files.last?.id { Divider().padding(.leading, 50) }
@@ -53,6 +54,7 @@ struct AccessView: View {
             }
         }
         .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Brand.rule).allowsHitTesting(false) }
     }
 
@@ -130,14 +132,26 @@ struct AccessView: View {
 
     private func fileRow(_ file: WorkspaceFile) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: file.dir ? "folder" : "doc")
+            Image(systemName: fileSymbol(file))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Brand.accent)
-                .frame(width: 20)
+                .frame(width: 29, height: 29)
+                .background(Brand.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 6))
                 .accessibilityHidden(true)
             Text(file.name)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer()
+            if file.runsCode == true {
+                Label("Sensible", systemImage: "lock")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Brand.status(.review).foreground)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Brand.status(.review).background, in: Capsule())
+                    .fixedSize()
+                    .help("Ce fichier peut être exécuté ou chargé comme configuration par les outils.")
+                    .accessibilityLabel("Fichier sensible. Peut être exécuté ou chargé comme configuration.")
+            }
             if !model.demo {
                 Image(systemName: file.dir ? "chevron.right" : "arrow.up.right")
                     .font(.caption.weight(.medium))
@@ -146,9 +160,23 @@ struct AccessView: View {
             }
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 11)
+        .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private func fileSymbol(_ file: WorkspaceFile) -> String {
+        if file.dir { return "folder" }
+        let suffix = (file.name as NSString).pathExtension.lowercased()
+        guard let type = UTType(filenameExtension: suffix) else { return "doc" }
+        if type.conforms(to: .sourceCode) || suffix == "json" { return "chevron.left.forwardslash.chevron.right" }
+        if type.conforms(to: .pdf) { return "doc.richtext" }
+        if type.conforms(to: .image) { return "photo" }
+        if type.conforms(to: .movie) { return "film" }
+        if type.conforms(to: .audio) { return "waveform" }
+        if type.conforms(to: .archive) { return "doc.zipper" }
+        if type.conforms(to: .text) || suffix == "md" { return "doc.text" }
+        return "doc"
     }
 
     private var fileLocation: some View {

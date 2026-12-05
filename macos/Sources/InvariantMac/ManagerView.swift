@@ -278,7 +278,7 @@ struct ManagerView: View {
     private var traceList: some View {
         let visible = Array(traces.prefix(expanded ? traces.count : 8))
         return VStack(spacing: 0) {
-            ForEach(visible) { item in
+            ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
                 VStack(alignment: .leading, spacing: 0) {
                     Button {
                         traceID = item.id
@@ -286,7 +286,7 @@ struct ManagerView: View {
                     } label: {
                         traceRow(item)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(HoverRow())
                     .accessibilityAddTraits(selectedTrace?.id == item.id ? .isSelected : [])
                     if traceID == item.id {
                         Text(item.explanation)
@@ -295,10 +295,12 @@ struct ManagerView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                             .padding(.leading, 39).padding(.trailing, 15).padding(.bottom, 11)
+                            .reveal()
                     }
                     if item.id != visible.last?.id { Divider() }
                 }
                 .background(selectedTrace?.id == item.id ? Brand.accent.opacity(0.07) : .clear)
+                .reveal(min(index, 4))
             }
             if traces.count > visible.count {
                 Divider()
@@ -500,7 +502,7 @@ enum ManagerTrace: Identifiable {
         case let .decision(event):
             let metadata = [
                 event.policyRule.map { "Règle \($0)" },
-                event.detectorVerdict.map { "Évaluation \($0.replacingOccurrences(of: "_", with: " "))" },
+                event.detectorVerdict.map { "Évaluation (\(DecisionEvent.verdictTitle($0).lowercased()))" },
                 event.latency.map { "\($0) ms" }
             ].compactMap { $0 }.joined(separator: " · ")
             return metadata.isEmpty ? event.reason : event.reason + "\n" + metadata

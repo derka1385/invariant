@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { call, NetError, refuseRoot } from './engine.ts'
+import { call, NetError, refuseRoot, runsCode } from './engine.ts'
 import { Hub, listFiles, parseInvite, refreshInvite } from './hub.ts'
 import { hostIdentity, pinnedCert, request } from './net.ts'
 import { LocalState, type Project } from './state.ts'
@@ -151,7 +151,9 @@ function folder(p: Project, relative: string) {
   if (!within(root, candidate) || candidate !== join(root, relative) || !statSync(candidate).isDirectory()) {
     throw new Error('This folder is outside the workspace.')
   }
-  return listFiles(root, relative).filter(entry => entry.shared && !entry.secret)
+  return listFiles(root, relative)
+    .filter(entry => entry.shared && !entry.secret)
+    .map(entry => ({ ...entry, runsCode: !entry.dir && runsCode(entry.path) }))
 }
 
 let mutations: Promise<unknown> = Promise.resolve()

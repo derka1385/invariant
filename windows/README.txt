@@ -1,15 +1,14 @@
 INVARIANT Companion for Windows — user-testing preview
 
-1. Extract the entire ZIP into a local folder.
-2. Double-click Start-INVARIANT.cmd. Keep its window open while syncing.
-   The browser opens the interface on this PC. If Node is not bundled,
-   install Node.js 24 or newer from https://nodejs.org/en/download first.
-3. On the host Mac, open the workspace in INVARIANT and use Copy invitation.
+1. Double-click INVARIANT.exe. If you have the ZIP version, extract it
+   and double-click Start-INVARIANT.cmd instead. Keep its window open
+   while syncing. The browser opens the interface on this PC.
+2. On the host Mac, open the workspace in INVARIANT and use Copy invitation.
    Send the complete invitation privately to the tester. The host Mac must
    stay online. Both devices need an existing network route to each other.
-4. On Windows choose Paste an invitation and paste the full invitation.
+3. On Windows choose Paste an invitation and paste the full invitation.
    SyncHack creates a new local copy under the Windows user's home directory.
-5. The project shows local files, members and activity. Open Decisions to
+4. The project shows local files, members and activity. Open Decisions to
    inspect the host's decision, reason, policy, detector result and latency
    when those values are present. Refresh to see newer decisions.
 

@@ -70,7 +70,6 @@ struct NeedsWorkspace: View {
                 Button(tr("Create a workspace", "Créer un espace", "Skapa en arbetsyta")) { shell.setup = .create }
                 Button(tr("Join with an invitation", "Rejoindre avec une invitation", "Gå med via inbjudan")) { shell.setup = .join }
                 Button(tr("Open demonstration", "Ouvrir la démonstration", "Öppna demonstration")) { shell.openDemo() }
-                    .buttonStyle(.link)
             }
             .controlSize(.large)
         }

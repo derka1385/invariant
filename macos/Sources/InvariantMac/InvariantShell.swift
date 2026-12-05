@@ -68,7 +68,9 @@ struct InvariantShell: View {
                     NotificationsPopover(shell: shell, close: { showsNotifications = false })
                 }
 
-                EmergencyLever(shell: shell)
+            }
+            if (shell.isOwner && !shell.workspace.demo) || shell.stopped {
+                ToolbarItem(placement: .primaryAction) { EmergencyLever(shell: shell) }
             }
         }
         .foregroundStyle(Brand.ink)
@@ -141,8 +143,11 @@ private struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            BrandWordmark()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.top, 40).padding(.bottom, 14)
             WorkspaceSwitcher(shell: shell)
-                .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
+                .padding(.horizontal, 10).padding(.bottom, 10)
             List(selection: Binding(get: { shell.destination }, set: { if let value = $0 { shell.destination = value } })) {
                 ForEach(NavSection.allCases) { section in
                     Section(section.title) {
@@ -214,14 +219,13 @@ private struct WorkspaceSwitcher: View {
             }
         } label: {
             HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(Brand.hero)
-                    AnimatedMark(lineWidth: 1.6).foregroundStyle(Brand.paper).padding(5)
-                }
-                .frame(width: 30, height: 30)
-                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Brand.ruleStrong) }
+                Image(systemName: shell.space == nil ? "square.dashed" : "square.stack.3d.up.fill")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(shell.space == nil ? Brand.muted : Brand.cobalt)
+                    .frame(width: 26, height: 26)
+                    .background(Brand.raised, in: RoundedRectangle(cornerRadius: 6))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(shell.space?.name ?? "INVARIANT")
+                    Text(shell.space?.name ?? tr("Choose a workspace", "Choisir un espace", "Välj en arbetsyta"))
                         .font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     Text(caption).font(Typo.caption).foregroundStyle(Brand.muted).lineLimit(1)
                 }
@@ -252,6 +256,21 @@ private struct WorkspaceSwitcher: View {
     }
 }
 
+private struct BrandWordmark: View {
+    var body: some View {
+        if let logo = Brand.wordmark {
+            // The PNG carries wide margins: crop to the letters (≈25% of its height).
+            Image(nsImage: logo)
+                .renderingMode(.template).resizable().scaledToFit()
+                .frame(width: 132, height: 44).frame(height: 14).clipped()
+                .foregroundStyle(Brand.ink)
+                .accessibilityLabel("INVARIANT")
+        } else {
+            Text("INVARIANT").font(Typo.display(13, .medium)).tracking(5)
+        }
+    }
+}
+
 private struct ProfileFooter: View {
     @Bindable var shell: ShellModel
 
@@ -260,19 +279,26 @@ private struct ProfileFooter: View {
             shell.destination = .account
         } label: {
             HStack(spacing: 10) {
-                Text(initials).font(.system(size: 11, weight: .semibold)).foregroundStyle(Brand.ink)
-                    .frame(width: 26, height: 26)
-                    .background(Brand.raised, in: Circle())
-                    .overlay { Circle().strokeBorder(Brand.ruleStrong) }
+                Group {
+                    if shell.you == nil {
+                        Image(systemName: "laptopcomputer").font(.system(size: 12, weight: .medium))
+                    } else {
+                        Text(initials).font(.system(size: 11, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(Brand.ink)
+                .frame(width: 26, height: 26)
+                .background(Brand.raised, in: Circle())
+                .overlay { Circle().strokeBorder(Brand.ruleStrong) }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(shell.you?.name ?? tr("Local user", "Utilisateur local", "Lokal användare"))
+                    Text(shell.you?.name ?? (Foundation.Host.current().localizedName ?? tr("This Mac", "Ce Mac", "Den här Macen")))
                         .font(Typo.small.weight(.medium)).lineLimit(1)
                     Text(role).font(Typo.caption).foregroundStyle(Brand.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "gearshape").foregroundStyle(Brand.muted).accessibilityHidden(true)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
+            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(HoverRow())
@@ -285,7 +311,7 @@ private struct ProfileFooter: View {
     }
 
     private var role: String {
-        guard let details = shell.details else { return tr("No account system", "Aucun système de compte", "Inget kontosystem") }
+        guard let details = shell.details else { return tr("Local session", "Session locale", "Lokal session") }
         return details.manager ? tr("Workspace owner", "Responsable de l’espace", "Arbetsytans ägare")
             : tr("Workspace member", "Membre de l’espace", "Arbetsytans medlem")
     }

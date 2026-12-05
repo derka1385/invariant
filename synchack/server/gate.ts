@@ -38,6 +38,7 @@ interface Authorization {
 }
 
 export type Verdict = 'allow' | 'review' | 'block'
+export type EvaluationMode = 'rules-only' | 'detector-only'
 interface Judged {
   verdict: Verdict
   reason: string
@@ -87,6 +88,16 @@ export const APPROVAL_TTL = 60 * 60_000
 export const EVERYONE = '*'
 const RENAME_MEMORY = 10 * 60_000
 const SEVERITY: Record<Verdict, number> = { allow: 0, review: 1, block: 2 }
+
+export function decisionTokenFromEnv() {
+  const setting = process.env.INVARIANT_REQUIRE_TOKEN ?? '0'
+  const token = process.env.INVARIANT_API_TOKEN
+  if (setting !== '0' && setting !== '1') throw new Error('INVARIANT_REQUIRE_TOKEN must be 0 or 1')
+  if (setting === '1' && (!token || token.trim() !== token || !/^[A-Za-z0-9._~+/-]{32,}=*$/.test(token))) {
+    throw new Error('INVARIANT_REQUIRE_TOKEN=1 needs an INVARIANT_API_TOKEN of 32+ bearer characters')
+  }
+  return token
+}
 
 export function httpDecide(url: string, { timeoutMs = 15_000, token = '' } = {}): Decide {
   const origin = url.replace(/\/+$/, '')
@@ -145,11 +156,19 @@ function wellFormed(raw: any, event: string) {
 }
 
 /** The decision matrix is enforced here too: a sloppy "allow" from the service is not enough. */
-function read(raw: any, event: string): { verdict: Verdict; reason: string } {
+function versionAllowed(version: string, evaluationMode?: EvaluationMode) {
+  if (version.startsWith('evaluation-')) return !!evaluationMode && version.startsWith(`evaluation-${evaluationMode}-`)
+  return version !== 'off' && !version.startsWith('off.')
+}
+
+function read(raw: any, event: string, evaluationMode?: EvaluationMode): { verdict: Verdict; reason: string } {
   if (!wellFormed(raw, event)) return { verdict: 'block', reason: 'malformed answer from the security service' }
+  if (!versionAllowed(raw.policy_version, evaluationMode)) return { verdict: 'block', reason: 'experimental policy is not enabled on this host' }
   const reason = String(raw.reason ?? '').slice(0, 500)
   if (raw.decision !== 'allow') return { verdict: raw.decision, reason }
   if (raw.policy?.verdict !== 'allow') return { verdict: 'block', reason: 'allow without a policy allow' }
+  if (evaluationMode === 'rules-only' && raw.policy_version.startsWith('evaluation-rules-only-')
+      && raw.detector.verdict === 'not_run') return { verdict: 'allow', reason }
   if (raw.detector?.verdict !== 'safe') return { verdict: 'review', reason: 'allow without a "safe" detector verdict' }
   return { verdict: 'allow', reason }
 }
@@ -161,15 +180,17 @@ export class Gate {
   private db: DatabaseSync
   private ttl: number
   private deletions: DeletionGuard
+  private readonly evaluationMode?: EvaluationMode
 
   constructor(store: Store, decide: Decide, org = 'demo-org', ttl = APPROVAL_TTL, deletions: DeletionGuard = {
     limit: Number(process.env.INVARIANT_DELETE_LIMIT ?? 20),
     windowMs: Number(process.env.INVARIANT_DELETE_WINDOW_MS ?? 60_000),
-  }) {
+  }, evaluationMode?: EvaluationMode) {
     if (![deletions.limit, deletions.windowMs].every(n => Number.isSafeInteger(n) && n > 0)) {
       throw new Error('The INVARIANT deletion limit and window must be positive integers')
     }
     this.deletions = deletions
+    this.evaluationMode = evaluationMode
     this.ttl = ttl
     this.store = store
     this.decide = decide
@@ -292,6 +313,7 @@ export class Gate {
     if (!expected || versions.some(version => version !== expected)) {
       throw fail(409, 'the policy changed during authorization; retry')
     }
+    if (!versionAllowed(expected, this.evaluationMode)) throw fail(403, 'experimental policy is not enabled on this host')
     if (!this.decide.currentPolicyVersion) return
     let current
     try {
@@ -411,7 +433,7 @@ export class Gate {
       if (!fresh || !wellFormed(fresh.answer, fresh.event)) throw fail(503, 'the security service did not answer; nothing was published')
       const now = fresh.answer as any
       if (!['allow', 'review'].includes(now.decision) || !['allow', 'review'].includes(now.policy.verdict)
-          || (now.decision === 'allow' && read(now, fresh.event).verdict !== 'allow')) {
+          || (now.decision === 'allow' && read(now, fresh.event, this.evaluationMode).verdict !== 'allow')) {
         this.reviewOf(me, event)
         consume('denied')
         throw fail(403, `the policy now denies this change: ${String(now.reason ?? '').slice(0, 200)}`)
@@ -515,7 +537,7 @@ export class Gate {
       if (secret(w.path)) return done('block', 'secret files are never shared')
       const diff = this.diff(me.project, w.from, w.to)
       const { event, answer } = await this.ask(me, w, diff, source, authorization.key)
-      const { verdict, reason } = read(answer, event)
+      const { verdict, reason } = read(answer, event, this.evaluationMode)
       // content nobody can inspect never publishes by itself
       if (verdict === 'allow' && diff === null) return done('review', 'binary or oversized content needs a human', answer, event, authorization)
       return done(verdict, reason, answer, event, authorization)

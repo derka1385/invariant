@@ -12,7 +12,7 @@ import type { AddressInfo } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { HASH_RE, MAX_FILE, lanAddresses, type Member, type ServerMsg, type WorkspaceRequest, type WorkspaceRequestKind, type WorkspaceTracking } from '../shared/protocol.ts'
 import { Store, WORKSPACE_REQUEST_LIMIT, randomId, type Device } from './store.ts'
-import { Gate, type Decide, type DeletionGuard } from './gate.ts'
+import { Gate, type Decide, type DeletionGuard, type EvaluationMode } from './gate.ts'
 
 class HttpError extends Error {
   status: number
@@ -69,6 +69,8 @@ export interface ServerOptions {
   /** INVARIANT: when set, every change needs this service's "allow" before anyone else gets it. */
   decide?: Decide
   org?: string
+  /** Explicit opt-in for a disposable loopback evaluation host. */
+  evaluationMode?: EvaluationMode
 }
 
 /** "Nolann invites you to ORVECT": where to join, bound to the join code (mac) so it can't be forged. */
@@ -98,10 +100,13 @@ function workspaceRequestKind(method: string | undefined, route: string): Worksp
   }
 }
 
-export async function startServer({ port = 8787, host, serveInstaller = true, dataDir = 'data', localCreateOnly = false, rateLimit = { max: 20, windowMs: 10 * 60_000 }, quota, log = () => {}, tls, inbox, offers, memberLimits = { ops: 50_000, connects: 60, windowMs: 10 * 60_000 }, decide, org, approvalTtl, deletionGuard, probe }: ServerOptions = {}): Promise<Server> {
+export async function startServer({ port = 8787, host, serveInstaller = true, dataDir = 'data', localCreateOnly = false, rateLimit = { max: 20, windowMs: 10 * 60_000 }, quota, log = () => {}, tls, inbox, offers, memberLimits = { ops: 50_000, connects: 60, windowMs: 10 * 60_000 }, decide, org, approvalTtl, deletionGuard, probe, evaluationMode }: ServerOptions = {}): Promise<Server> {
+  if (evaluationMode && (host !== '127.0.0.1' || !decide?.currentPolicyVersion)) {
+    throw new Error('an evaluation host needs an explicit loopback bind and policy version verification')
+  }
   const pin = tls && createHash('sha256').update(new X509Certificate(tls.cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64')
   const store = new Store(dataDir, { quota })
-  const gate = decide && new Gate(store, decide, org, approvalTtl, deletionGuard)
+  const gate = decide && new Gate(store, decide, org, approvalTtl, deletionGuard, evaluationMode)
   rmSync(join(dataDir, 'blobs', 'tmp'), { recursive: true, force: true }) // uploads cut off by a restart
   let uploads = 0
   const uploadsBy = new Map<string, number>() // device -> uploads in flight

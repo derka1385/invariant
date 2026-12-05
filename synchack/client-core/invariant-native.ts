@@ -9,7 +9,7 @@ import { call, NetError, refuseRoot, runsCode } from './engine.ts'
 import { Hub, listFiles, parseInvite, refreshInvite } from './hub.ts'
 import { hostIdentity, pinnedCert, request } from './net.ts'
 import { LocalState, type Project } from './state.ts'
-import { httpDecide, httpProbe } from '../server/gate.ts'
+import { decisionTokenFromEnv, httpDecide, httpProbe } from '../server/gate.ts'
 import { localReview, localReviewProbe } from '../server/invariant-local-policy.ts'
 import { startServer } from '../server/server.ts'
 import { cleanPath, within } from '../shared/paths.ts'
@@ -21,6 +21,7 @@ if (!ready || !secret || !/^[a-f0-9]{64}$/.test(secret)) throw new Error('Native
 const state = new LocalState(process.env.INVARIANT_NATIVE_HOME ?? join(homedir(), 'Library', 'Application Support', 'INVARIANT', 'SyncHack'))
 const hub = new Hub(state, { server: 'https://127.0.0.1', discover: false })
 const decisionURL = process.env.INVARIANT_DECISION_URL
+const decisionToken = decisionURL === undefined ? undefined : decisionTokenFromEnv()
 
 async function ensureHost() {
   if (hub.hosting) return
@@ -33,8 +34,8 @@ async function ensureHost() {
     localCreateOnly: true,
     serveInstaller: false,
     tls,
-    decide: decisionURL === undefined ? localReview : httpDecide(decisionURL, { token: process.env.INVARIANT_API_TOKEN }),
-    probe: decisionURL === undefined ? localReviewProbe : httpProbe(decisionURL),
+    decide: decisionURL === undefined ? localReview : httpDecide(decisionURL, { token: decisionToken }),
+    probe: decisionURL === undefined ? localReviewProbe : httpProbe(decisionURL, { token: decisionToken }),
     org: process.env.INVARIANT_ORG,
   })
   state.setMeta('native.host.port', String(server.port))

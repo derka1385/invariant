@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { startServer } from '../server/server.ts'
-import { Gate, httpDecide, PURGE_AFTER, verifyAudit, type Decide, type DecisionRequest, type DeletionGuard } from '../server/gate.ts'
+import { Gate, httpDecide, PURGE_AFTER, verifyAudit, type Decide, type DecisionRequest, type DeletionGuard, type EvaluationMode } from '../server/gate.ts'
 import { mockDecide, RISKY_MARKER } from '../server/invariant-mock.ts'
 import { LocalState, type Project } from '../client-core/state.ts'
 import { ProjectSync, call, createProject, joinProject } from '../client-core/engine.ts'
@@ -48,9 +48,9 @@ const write = (m: Mac, path: string, data: string | Buffer) => {
 const read = (m: Mac, path: string) => (existsSync(join(m.root, path)) ? readFileSync(join(m.root, path), 'utf8') : null)
 
 /** admin (owner), alice (frontend/), bob (backend/), sharing frontend/app.ts and backend/api.ts. */
-async function team(decide: Decide = async r => mockDecide(r), approvalTtl?: number, deletionGuard?: DeletionGuard) {
+async function team(decide: Decide = async r => mockDecide(r), approvalTtl?: number, deletionGuard?: DeletionGuard, evaluationMode?: EvaluationMode) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'invariant-')))
-  const server = await startServer({ port: 0, dataDir: join(dir, 'server'), decide, approvalTtl, deletionGuard })
+  const server = await startServer({ port: 0, host: evaluationMode ? '127.0.0.1' : undefined, dataDir: join(dir, 'server'), decide, approvalTtl, deletionGuard, evaluationMode })
   const macs: Mac[] = []
   for (const [i, name] of ['admin', 'alice', 'bob'].entries()) {
     const state = new LocalState(join(dir, `home-${name}`))
@@ -91,8 +91,8 @@ async function team(decide: Decide = async r => mockDecide(r), approvalTtl?: num
   }
 }
 
-async function using(decide: Decide | undefined, fn: (t: Awaited<ReturnType<typeof team>>) => Promise<void>, approvalTtl?: number, deletionGuard?: DeletionGuard) {
-  const t = await team(decide, approvalTtl, deletionGuard)
+async function using(decide: Decide | undefined, fn: (t: Awaited<ReturnType<typeof team>>) => Promise<void>, approvalTtl?: number, deletionGuard?: DeletionGuard, evaluationMode?: EvaluationMode) {
+  const t = await team(decide, approvalTtl, deletionGuard, evaluationMode)
   try {
     await fn(t)
   } finally {
@@ -101,6 +101,36 @@ async function using(decide: Decide | undefined, fn: (t: Awaited<ReturnType<type
 }
 
 const download = (m: Mac, content: string) => call(m.p, 'GET', `/blobs/${sha256(content)}`)
+
+test('rules-only publication is restricted to the explicit loopback evaluation host', async () => {
+  const regularVersion = 'fixture-policy'
+  const evaluationVersion = 'evaluation-rules-only-fixture'
+  await assert.rejects(startServer({ host: '0.0.0.0', decide: async r => mockDecide(r), evaluationMode: 'rules-only' }), /explicit loopback/)
+  for (const evaluationMode of [undefined, 'rules-only'] as const) {
+    let activeVersion = regularVersion
+    const decide: Decide = async r => ({
+      ...mockDecide(r),
+      policy_version: activeVersion,
+      detector: { verdict: r.path.endsWith('/review.txt') ? 'unknown' : activeVersion === evaluationVersion ? 'not_run' : 'safe' },
+    })
+    decide.currentPolicyVersion = async () => activeVersion
+    await using(decide, async t => {
+      activeVersion = evaluationVersion
+      write(t.alice, 'frontend/notes.txt', 'meeting notes\n')
+      if (evaluationMode) {
+        await until('rules-only edit reaches the peer', () => read(t.bob, 'frontend/notes.txt') === 'meeting notes\n')
+        write(t.alice, 'frontend/review.txt', 'review notes\n')
+        assert.match(await t.held(t.alice, 'frontend/review.txt'), /held for review/)
+      } else {
+        assert.match(await t.held(t.alice, 'frontend/notes.txt'), /experimental policy is not enabled/)
+        assert.equal(read(t.bob, 'frontend/notes.txt'), null)
+        activeVersion = 'off.legacy-fixture'
+        write(t.alice, 'frontend/legacy.txt', 'legacy notes\n')
+        assert.match(await t.held(t.alice, 'frontend/legacy.txt'), /experimental policy is not enabled/)
+      }
+    }, undefined, undefined, evaluationMode)
+  }
+})
 
 test('T01 an edit in scope reaches the others and is logged', () =>
   using(undefined, async t => {

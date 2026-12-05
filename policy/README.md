@@ -1,8 +1,6 @@
 # policy/ : règles Prolog et API de décision
 
-**Brouillon proposé par Nolann, à valider par Bhavik.** C'est ton périmètre (B1/B2) : prends, change ou jette.
-Aucun travail de ta part n'était sur GitHub ni dans le dossier partagé au moment où ce brouillon a été écrit.
-Toutes les données sont inventées (`prolog/facts/demo.pl`).
+Le service utilise le moteur Prolog de Bhavik. Les fichiers de faits du dépôt contiennent des identifiants synthétiques.
 
 ## Moteur : celui de Bhavik par défaut (5 décembre)
 
@@ -12,16 +10,16 @@ avec `INVARIANT_ENGINE=draft`.
 
 | Le serveur envoie | Ce que reçoit le moteur de Bhavik |
 |---|---|
-| `member_id` (mis en minuscules) ou `member_key` si `INVARIANT_AGENT_FIELD=member_key` | `agent` |
+| `member_key` attribuée par l’hôte | `agent` |
 | `org_id` + `workspace_id` | `workspace` = `"<org>.<workspace>"` : une autre organisation donne un espace inconnu, donc un refus |
 | `create` / `modify` / `delete` | `create` / `write` / `delete` (un renommage arrive en suppression + création) |
 | `path_key` | `components` = `path_key` découpé sur `/` ; `symlink` et `ambiguous` à `false`, parce que le serveur a déjà refusé ces cas (T10) |
 | sa réponse `allow` / `review_required` / `deny` | `policy.verdict` `allow` / `review` / `deny`, et ses raisons dans `rule_ids` |
 
-`policy_version` vaut `bhavik-` suivi du hachage de `policy_engine.pl` et du fichier de faits. `engine_error`,
+`policy_version` comprend l’empreinte des fichiers et un identifiant d’instance. `engine_error`,
 `engine_timeout` et `no_policy_loaded` deviennent `policy.verdict: error`, donc `block`. `/v1/scopes` lit les faits
 `scope/3` du fichier, pour l'affichage seulement. Tests : `.venv/bin/python test_bhavik.py` (moteur de Bhavik) et
-`test_service.py` (brouillon). `npm run invariant:check-service` : tout OK avec les deux.
+`test_service.py` (brouillon) et `test_security_boundary.py` (intégration défensive).
 
 ## Ce qu'il y a
 
@@ -31,7 +29,7 @@ avec `INVARIANT_ENGINE=draft`.
 | `prolog/facts/demo.pl` | les faits de confiance de la démo : espace, membres, rôles, portées, membre révoqué, fichiers protégés |
 | `prolog/tests.pl` | 25 tests unitaires plunit |
 | `prolog/worker.pl` | processus Prolog qui lit et écrit des lignes JSON |
-| `service.py` | API FastAPI : `POST /v1/decisions`, `GET /healthz`, `GET /v1/scopes` |
+| `service.py` | API FastAPI : `POST /v1/decisions`, `GET /v1/policy-version`, `GET /healthz`, `GET /v1/scopes` |
 | `test_service.py` | tests de l'API avec un faux détecteur (17 vérifications) |
 
 ## Lancer
@@ -46,8 +44,10 @@ swipl -g run_tests -t halt prolog/tests.pl          # règles : 25 tests
 cd ../synchack && npm run invariant:check-service http://127.0.0.1:8102   # contrat : tout OK, aucun ÉCHEC
 ```
 
-Variables : `INVARIANT_POLICY_FACTS` (fichier de faits), `INVARIANT_DETECTOR_URL` (adaptateur AgentDoG, par
-exemple `http://127.0.0.1:8101`), `INVARIANT_DETECTOR_TIMEOUT` (10 s), `INVARIANT_API_TOKEN` (jeton optionnel).
+Variables de service : `INVARIANT_POLICY_FACTS` (fichier de faits), `INVARIANT_DETECTOR_URL` (adaptateur AgentDoG),
+`INVARIANT_DETECTOR_TIMEOUT` (10 s) et `INVARIANT_API_TOKEN` (jeton). En déploiement, régler
+`INVARIANT_REQUIRE_TOKEN=1` côté API et hôte avec le même jeton de 32 caractères autorisés ou plus.
+Lancer `.venv/bin/python test_auth.py` pour vérifier l’authentification et l’isolation des modes d’évaluation.
 
 ## Les règles, dans l'ordre
 
@@ -88,23 +88,19 @@ Le détecteur n'est appelé **que si la politique autorise** : il ne voit jamais
 il ne peut pas transformer un refus en autre chose. Chaque réponse dit qui a décidé (`decided_by` : `prolog`
 ou `prolog+agentdog`).
 
-`INVARIANT_POLICY=off` sert **uniquement au banc** (configuration « AgentDoG seul ») : Prolog n'est pas
-appelé, la politique répond `allow` avec la règle `policy.off (agentdog-only benchmark)`, `policy_version` vaut
-`off` et `decided_by` vaut `agentdog`. Jamais pour une vraie équipe.
+En déploiement, Prolog décide d’abord. La publication automatique exige aussi un verdict `safe`.
+Sans détecteur, une modification autorisée par Prolog part en revue. Les configurations « règles seules »
+et « AgentDoG seul » sont décrites dans le [contrat d’évaluation isolée](../docs/security-contract.md#isolated-evaluation).
 
-`policy_version` est un hachage de `policy.pl` et du fichier de faits. Il ne change que si l'un des deux
-change : l'hôte peut donc revérifier une approbation humaine. Les faits sont chargés au démarrage :
-redémarrer le service après les avoir modifiés.
+## Provisionner un espace
 
-## À décider avec toi
+Depuis la base de l’hôte, relever les clés des comptes dont l’administrateur a vérifié l’identité
+(`select device, name, member_key from members where project = ?`). Renseigner les clés exactes
+dans les faits `member/2`, `agent_state/2`, `workspace_member/3`, `scope/3` et les faits qui référencent
+un membre. Conserver les faits dans un emplacement contrôlé par l’hôte. Les clés des fichiers
+`demo*.pl` sont réservées au vérificateur de contrat et aux tests synthétiques.
 
-- **Prolog seul ne publie rien.** Sans détecteur, une modification autorisée part en revue (tableau ci-dessus,
-  et le contrat de l'hôte fait de même). Si on veut un mode « Prolog seul » qui publie, il faut le décider
-  ensemble et changer le contrat.
-- **Le membre est reconnu par son nom.** Les faits parlent de `alice` : c'est le nom choisi à l'arrivée.
-  L'hôte envoie maintenant aussi `member_key` (`mk_…`, attribué par l'hôte, impossible à choisir) : le service
-  l'accepte mais ne s'en sert pas encore. Écrire les faits sur cette clé est plus sûr (voir
-  `docs/security-contract.md`).
-- **Faits figés au démarrage.** Révoquer un membre demande d'éditer le fichier et de redémarrer. Une interface
-  d'administration (B2) reste à faire.
-- `/v1/scopes` liste aussi les membres révoqués (affichage seulement).
+Pour changer les faits sur un hôte en service, activer l’arrêt d’urgence, modifier les faits, redémarrer
+le service de décision puis vérifier la nouvelle version. Réactiver les écritures après ce contrôle.
+Le service signale les fichiers modifiés et renvoie HTTP 503 jusqu’au redémarrage. Le redémarrage invalide
+aussi les revues de l’instance précédente. Voir [le contrat](../docs/security-contract.md).

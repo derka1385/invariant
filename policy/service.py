@@ -8,9 +8,10 @@ Env: INVARIANT_ENGINE (bhavik = Bhavik's engine in ../invariant-policy, the defa
      INVARIANT_POLICY_FACTS (trusted facts file, default prolog/facts/demo-bhavik.pl or demo.pl),
      INVARIANT_AGENT_FIELD (optional, must be member_key: the host's id),
      INVARIANT_DETECTOR_URL (AgentDoG adapter, e.g. http://127.0.0.1:8101; unset = no detector),
-     INVARIANT_DETECTOR_TIMEOUT (seconds, default 10), INVARIANT_API_TOKEN (bearer token, optional),
-     INVARIANT_POLICY=off (benchmark only: skip Prolog, every change "allowed" by policy, AgentDoG decides;
-     every answer says so in decided_by, policy.rule_ids and policy_version. Never for a real team).
+     INVARIANT_DETECTOR_TIMEOUT (seconds, default 10), INVARIANT_API_TOKEN (bearer token),
+     INVARIANT_REQUIRE_TOKEN=1 (deployed service: bearer token of at least 32 characters),
+     INVARIANT_EVALUATION=1 (local evaluation only, see the security contract), with exactly one of
+     INVARIANT_POLICY=off (detector only) or INVARIANT_REQUIRE_DETECTOR=0 (rules only).
 """
 
 import hashlib
@@ -29,7 +30,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 HERE = Path(__file__).resolve().parent
@@ -46,7 +48,25 @@ if os.environ.get("INVARIANT_AGENT_FIELD", "member_key") != "member_key":
 DETECTOR_URL = os.environ.get("INVARIANT_DETECTOR_URL") or None
 DETECTOR_TIMEOUT = float(os.environ.get("INVARIANT_DETECTOR_TIMEOUT", "10"))
 TOKEN = os.environ.get("INVARIANT_API_TOKEN") or None
+TOKEN_SETTING = os.environ.get("INVARIANT_REQUIRE_TOKEN", "0")
+if TOKEN_SETTING not in ("0", "1"):
+    raise SystemExit("INVARIANT_REQUIRE_TOKEN must be 0 or 1")
+REQUIRE_TOKEN = TOKEN_SETTING == "1"
+if REQUIRE_TOKEN and (not TOKEN or not re.fullmatch(r"[A-Za-z0-9._~+/-]{32,}=*", TOKEN)):
+    raise SystemExit("INVARIANT_REQUIRE_TOKEN=1 needs an INVARIANT_API_TOKEN of 32+ bearer characters")
 POLICY_OFF = os.environ.get("INVARIANT_POLICY") == "off"
+DETECTOR_SETTING = os.environ.get("INVARIANT_REQUIRE_DETECTOR", "1")
+if DETECTOR_SETTING not in ("0", "1"):
+    raise SystemExit("INVARIANT_REQUIRE_DETECTOR must be 0 or 1")
+RULES_ONLY = DETECTOR_SETTING == "0"
+EVALUATION = os.environ.get("INVARIANT_EVALUATION") == "1"
+if EVALUATION or POLICY_OFF or RULES_ONLY:
+    if not EVALUATION or REQUIRE_TOKEN or POLICY_OFF == RULES_ONLY:
+        raise SystemExit("experimental modes require INVARIANT_EVALUATION=1, no secure mode, and exactly one disabled layer")
+    if RULES_ONLY and (ENGINE != "bhavik" or DETECTOR_URL):
+        raise SystemExit("rules-only evaluation requires Bhavik's engine and no detector URL")
+    if POLICY_OFF and not DETECTOR_URL:
+        raise SystemExit("detector-only evaluation requires a detector URL")
 
 
 def policy_fingerprint() -> str:
@@ -60,7 +80,8 @@ def policy_fingerprint() -> str:
 
 # A process serves one policy. Edits invalidate it until a new process loads the facts.
 POLICY_FINGERPRINT = policy_fingerprint()
-POLICY_VERSION = f"{POLICY_FINGERPRINT}.{uuid.uuid4().hex}"
+EVALUATION_PREFIX = "evaluation-rules-only-" if RULES_ONLY else "evaluation-detector-only-" if POLICY_OFF else ""
+POLICY_VERSION = f"{EVALUATION_PREFIX}{POLICY_FINGERPRINT}.{uuid.uuid4().hex}"
 policy_changed = threading.Event()
 
 
@@ -123,7 +144,15 @@ BHAVIK_OPS = {"create": "create", "modify": "write", "delete": "delete"}
 BHAVIK_VERDICTS = {"allow": "allow", "review_required": "review", "deny": "deny"}
 MEMBER_KEY = re.compile(r"mk_[A-Za-z0-9_-]{16}")
 ENGINE_FAILURES = {"engine_error", "engine_timeout", "no_policy_loaded"}
-app = FastAPI(title="INVARIANT decision API (draft)")
+app = FastAPI(title="INVARIANT decision API", **(
+    {"docs_url": None, "redoc_url": None, "openapi_url": None} if REQUIRE_TOKEN else {}))
+
+
+@app.middleware("http")
+async def local_evaluation_only(request: Request, call_next):
+    if EVALUATION and (request.client is None or request.client.host not in ("127.0.0.1", "::1")):
+        return JSONResponse({"detail": "evaluation accepts only loopback clients"}, status_code=403)
+    return await call_next(request)
 
 
 class DecisionRequest(BaseModel):
@@ -141,9 +170,13 @@ class DecisionRequest(BaseModel):
     context: dict[str, Any] | None = None
 
 
+def token_ok(authorization: str | None) -> bool:
+    return TOKEN is not None and hmac.compare_digest((authorization or "").encode(), f"Bearer {TOKEN}".encode())
+
+
 def check_token(authorization: str | None = Header(default=None)) -> None:
-    if TOKEN and not hmac.compare_digest(authorization or "", f"Bearer {TOKEN}"):
-        raise HTTPException(401, "missing or wrong token")
+    if (TOKEN or REQUIRE_TOKEN) and not token_ok(authorization):
+        raise HTTPException(401, "missing or wrong token", headers={"WWW-Authenticate": "Bearer"})
 
 
 def bhavik_engine():
@@ -219,10 +252,10 @@ def decide(req: DecisionRequest) -> dict:
     require_current_policy()
     if policy in ("deny", "error"):
         decision = "block"
-    elif policy == "review" or detector["verdict"] != "safe":
-        decision = "review"
-    else:
+    elif policy == "allow" and (detector["verdict"] == "safe" or (RULES_ONLY and detector["verdict"] == "not_run")):
         decision = "allow"
+    else:
+        decision = "review"
     decided_by = "agentdog" if POLICY_OFF else "prolog+agentdog" if detector["verdict"] != "not_run" else "prolog"
     return {
         "event_id": req.event_id,
@@ -258,7 +291,9 @@ def current_policy_version() -> dict:
 
 
 @app.get("/healthz")
-def healthz() -> dict:
+def healthz(request: Request) -> dict:
+    if REQUIRE_TOKEN and not token_ok(request.headers.get("authorization")):
+        return {"ok": True}
     ready, name = policy_health()
     try:
         require_current_policy()
@@ -266,7 +301,7 @@ def healthz() -> dict:
         ready = False
     return {"ok": True, "ready": ready, "mock": False, "engine": name,
             "detector": DETECTOR_URL or "none", "policy_version": POLICY_VERSION,
-            "agent_field": "member_key"}
+            "agent_field": "member_key", "evaluation": EVALUATION, "require_detector": not RULES_ONLY}
 
 
 # ponytail: display only, read with a regex from the facts file; ask Bhavik for a `scopes` command if it grows.

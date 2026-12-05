@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startServer } from './server.ts'
-import { httpDecide, httpProbe } from './gate.ts'
+import { decisionTokenFromEnv, httpDecide, httpProbe } from './gate.ts'
 import { within } from '../shared/paths.ts'
 
 const dataDir = resolve(process.env.INVARIANT_HOME ?? join(homedir(), '.invariant-host'))
@@ -13,7 +13,7 @@ const dataDir = resolve(process.env.INVARIANT_HOME ?? join(homedir(), '.invarian
 if (within(fileURLToPath(new URL('../..', import.meta.url)), dataDir)) throw new Error(`INVARIANT_HOME must be outside the project folder, not ${dataDir}`)
 
 const url = process.env.INVARIANT_DECISION_URL ?? 'http://127.0.0.1:8102'
-const token = process.env.INVARIANT_API_TOKEN
+const token = decisionTokenFromEnv()
 const s = await startServer({
   port: Number(process.env.INVARIANT_PORT ?? 8788),
   dataDir,

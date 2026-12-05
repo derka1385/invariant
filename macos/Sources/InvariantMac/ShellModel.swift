@@ -141,6 +141,8 @@ final class ShellModel {
     var destination = Destination.overview
     var search = ""
     var setup: WorkspaceMode?
+    var joiningOffer: NearbyInvitation?
+    var showsNearby = false
     var confirmStop = false
     var toast: ShellToast?
     private(set) var host: Host?
@@ -175,6 +177,7 @@ final class ShellModel {
         ticks += 1
         if !workspace.demo {
             await workspace.refresh()
+            await workspace.refreshNearby()
             await workspace.refreshFiles()
         }
         // First tick: reopen the workspace that was open when the app quit, if it is still on this Mac.

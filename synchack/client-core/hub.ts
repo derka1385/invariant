@@ -11,6 +11,7 @@ import { MAX_FILE, lanAddresses, sha256, type Conflict, type Hash } from '../sha
 import { decode, isText, merge3 } from '../shared/merge.ts'
 import { cleanPath, ignoreRules, printable, secret, windowsSafe, within } from '../shared/paths.ts'
 import { ProjectSync, call, createProject, joinProject, type SyncOptions } from './engine.ts'
+import { InvariantNearby } from './invariant-nearby.ts'
 import type { LocalState, Project } from './state.ts'
 import { ConnectError, hostIdentity, pinOf, pinnedCert, request, stdPin, urlPin } from './net.ts'
 
@@ -36,6 +37,19 @@ export function parseInvite(invite: string) {
   const scheme = pin ? 'https' : 'http'
   const server = /^https?:\/\//.test(addr) ? addr : `${scheme}://${addr.includes(':') ? addr : `${addr}:${DEFAULT_PORT}`}`
   return { code: m[1], server, pin }
+}
+
+export async function assertInvariantInvite(invitation: string) {
+  const { server, pin } = parseInvite(invitation)
+  const url = new URL(server)
+  if (!pin || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
+    throw new Error('Use a secure INVARIANT invitation with the host fingerprint.')
+  }
+  const cert = await pinnedCert(server, pin, 5000)
+  const health = await request({ server, cert }, 'GET', '/health', { timeoutMs: 5000 })
+  if (health.status !== 200 || JSON.parse(health.body.toString())?.invariant !== true) {
+    throw new Error('The host does not advertise an INVARIANT sync gate.')
+  }
 }
 
 /**
@@ -82,9 +96,9 @@ function replaceFile(file: string, bytes: Uint8Array | string) {
  * Mac, so it is reduced to one plain, visible folder name first (never "..", "~/.ssh", a path or
  * "Tools.app"): letters, digits, spaces, "_" and "-" only.
  */
-export function freeFolder(name: string) {
+export function freeFolder(name: string, parent = homedir()) {
   const safe = printable(name).normalize('NFC').replace(/[^\p{L}\p{N} _-]+/gu, '-').replace(/^[-\s]+|[-\s]+$/g, '').slice(0, 80) || 'project'
-  const base = join(homedir(), WIN && !windowsSafe(safe) ? `Project-${safe}` : safe)
+  const base = join(parent, WIN && !windowsSafe(safe) ? `Project-${safe}` : safe)
   for (let i = 1; ; i++) {
     const dir = i === 1 ? base : `${base}-${i}`
     if (!existsSync(dir)) return dir
@@ -386,6 +400,8 @@ export interface HubOptions {
   port?: number
   sync?: SyncOptions
   discover?: boolean // announce this Mac and list others on the Wi-Fi (Bonjour), default true
+  invariantDiscovery?: boolean
+  workspaceParent?: string
 }
 
 export class Hub extends EventEmitter {
@@ -399,6 +415,8 @@ export class Hub extends EventEmitter {
   private opts: HubOptions
   private timer?: NodeJS.Timeout
   private bonjour: ChildProcess[] = []
+  private invariantNetwork?: InvariantNearby
+  discoveryError?: string
   /** Other synchacks on this network ("Oliver (MacBook-Air)") → interfaces they were seen on. */
   readonly nearby = new Map<string, Set<string>>()
   private missing = new Set<string>()
@@ -417,7 +435,20 @@ export class Hub extends EventEmitter {
     this.state.setMeta('daemon', String(process.pid))
     if (this.opts.server) this.serverUrl = this.opts.server
     else await this.host(this.opts.port ?? DEFAULT_PORT)
-    if (this.opts.discover !== false) this.discover()
+    if (this.opts.invariantDiscovery) {
+      const { device: id, user, deviceName } = this.state.identity()
+      const platform = process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux'
+      const network = new InvariantNearby({
+        id, name: printable(user).slice(0, 60) || 'INVARIANT', device: printable(deviceName).slice(0, 60) || platform, platform,
+      }, invitation => this.received(invitation), () => this.emit('update'))
+      try {
+        await network.start()
+        this.invariantNetwork = network
+      } catch {
+        network.close()
+        this.discoveryError = 'Local discovery is unavailable. Use a full invitation.'
+      }
+    } else if (this.opts.discover !== false) this.discover()
     this.tick()
     this.timer = setInterval(() => this.tick(), 1000) // also applies modes set by `synchack pause` etc.
     return this
@@ -495,7 +526,7 @@ export class Hub extends EventEmitter {
     if (cmd) invite = `${cmd[2]}@${cmd[1]}${invite.match(/sha256\/\/([\w+/=-]{43,44})/)?.[1].replace(/^/, '#') ?? ''}`
     if (!invite.includes('@')) return this.joinCode(invite, dir)
     const { code, server, pin } = parseInvite(invite)
-    const p = await joinProject(this.state, server, code, name => dir ?? freeFolder(name), pin).catch(e => {
+    const p = await joinProject(this.state, server, code, name => dir ?? freeFolder(name, this.opts.workspaceParent), pin).catch(e => {
       if (!(e instanceof ConnectError) && !/can't reach|timed out|ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT/.test(e.message)) throw e
       throw new Error(`can't reach the host at ${new URL(server).host}. Is synchack open on their Mac? If it is, this Wi-Fi blocks Macs from talking to each other: both join one phone's hotspot and copy a fresh command.`)
     })
@@ -615,12 +646,36 @@ export class Hub extends EventEmitter {
     return code
   }
 
+  invariantDevices() { return this.invariantNetwork?.list() ?? [] }
+
+  async inviteInvariant(project: Project, peer: string) {
+    const network = this.invariantNetwork
+    const host = this.hosting
+    if (!network || !host?.cert || host.url !== project.server || host.store.owner(project.id) !== this.state.device) {
+      throw new Error('Only the workspace owner on the host Mac can invite a device.')
+    }
+    const { code } = parseInvite(await refreshInvite(this.state, project))
+    const pin = urlPin(pinOf(host.cert))
+    await network.invite(peer, address => {
+      const offer = { from: this.me, project: project.name, address: `${address}:${host.port}`, pin, salt: randomBytes(16).toString('hex') }
+      return { ...offer, mac: bind(code, offer).toString('hex') }
+    })
+    return code
+  }
+
   /** Joins an invitation from the inbox, if `code` is the one shown on the inviter's screen. */
-  async accept(id: string, code: string, dir?: string) {
+  boundInvitation(id: string, code: string) {
     const i = this.inbox.find(x => x.id === id)
     if (!i) throw new Error('that invitation is gone')
+    if (![6, 8].includes(codeKey(code).length)) throw new Error('Enter the code shown by the workspace owner.')
     if (!timingSafeEqual(bind(code, i), Buffer.from(i.mac, 'hex'))) throw new Error(`wrong code: type the one on ${i.from.replace(/ \(.*\)$/, '')}'s screen`)
-    const p = await this.join(`${codeKey(code)}@${i.address}${i.pin ? `#${i.pin}` : ''}`, dir)
+    return `${codeKey(code)}@${i.address}${i.pin ? `#${i.pin}` : ''}`
+  }
+
+  async accept(id: string, code: string, dir?: string) {
+    const invitation = this.boundInvitation(id, code)
+    if (this.opts.invariantDiscovery) await assertInvariantInvite(invitation)
+    const p = await this.join(invitation, dir)
     this.dismiss(id)
     return p
   }
@@ -636,6 +691,7 @@ export class Hub extends EventEmitter {
   close() {
     return (this.closing ??= (async () => {
       clearInterval(this.timer)
+      this.invariantNetwork?.close()
       for (const p of this.bonjour) p.kill()
       await Promise.all([...this.engines.values()].map(e => e.stop()))
       await this.hosting?.close()

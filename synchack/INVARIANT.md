@@ -43,15 +43,55 @@ Clients point at the gated host with `SYNCHACK_SERVER=http://<host>:8788`, and u
 
 ## Security Center (macOS app)
 
-For a native workspace, open INVARIANT and choose **Créer un espace** or **Rejoindre un espace**.
+For a native workspace, open INVARIANT and choose **Create a workspace** or **Join a workspace**.
 The host's invitation identifies the TLS server. The owner can follow workspace requests under
-**Suivi de l’espace** and approve, reject or suspend writes under **Modifications**.
+**Workspace activity** and approve, reject or suspend writes under **Changes**.
+
+On the same local network, open the macOS app or the Windows companion on each device. In a workspace
+you own, choose **Invite nearby devices**, select the device and give the recipient the displayed code.
+The recipient selects the invitation in the app and enters the code. The host's TLS key is bound to
+that code. If multicast discovery is unavailable, use **Copy invitation** and send the full
+invitation privately. Windows joins and syncs files while the Mac hosts the workspace.
+
+For an AgentDoG workspace, configure the local model on the Mac that will host it.
+
+```sh
+node synchack/scripts/configure-agentdog.mjs /path/to/venv/bin/python /path/to/AgentDoG-model
+```
+
+In **Create a workspace**, leave **Analyze changes with AgentDoG** selected. The app starts the
+local adapter and checks model readiness before creating the space. The detector's verdict appears in
+the decision log. An inspectable change still requires owner approval. If the detector stops
+answering, the publication gate withholds the change. macOS and Windows members use the same gate.
+Run `node synchack/scripts/verify-nearby-agentdog.mjs` to verify discovery and publication with the
+configured real model and isolated test workspaces.
+
 The App can ship with its Node runtime by setting `INVARIANT_NODE_DISTRIBUTION` to an official Node.js
 distribution root (containing `bin/node` and `LICENSE`) when running `macos/build-app.sh`.
 
-Without `INVARIANT_DECISION_URL`, the native host holds inspectable changes for the owner and blocks
-unreviewable changes, including binary or oversized diffs and conflicts. The local policy does not run
-a detector. If configured, the external service remains mandatory and its failure blocks publication.
+Workspaces with the default manual policy hold inspectable changes for the owner and block
+unreviewable changes, including binary or oversized diffs and conflicts. The app also accepts a
+separately configured decision service through `INVARIANT_DECISION_URL` for those workspaces.
+
+Run `node synchack/scripts/verify-native.mjs` from the repository root to verify the app bridge with two
+isolated clients and a temporary SQLite database. With `INVARIANT_DECISION_URL` and the matching
+`INVARIANT_API_TOKEN`, use the Prolog demo workspace and facts. Set `INVARIANT_VERIFY_AUTO_PUBLISH=1`
+when AgentDoG is running to also check publication without human review for a benign edit.
+External Prolog facts must already authorize the workspace and members. The app creates the SyncHack
+workspace and uses those facts for decisions when an external service is configured.
+
+The **Transfers** tab uses the local SyncHack engine's live, calm and paused modes. A pause applies
+to that client. An exchange already under way can finish. The overview's AI route reflects the
+detector destination reported by the decision service and, on a selected decision, any detector
+attempt recorded by the host. An external provider must be connected through an adapter.
+
+For **IT settings** on the hosting Mac, the app configures its managed AgentDoG adapter automatically.
+For a separately managed adapter, run AgentDoG on loopback. Set
+`INVARIANT_AGENTDOG_ADMIN_TOKEN` to the same private token for AgentDoG and the native host.
+Set `INVARIANT_AGENTDOG_ADMIN_URL` on the native host to that loopback origin, which must match the
+detector address advertised by the decision service. Optionally set `AGENTDOG_SETTINGS_PATH` on the
+adapter to a private JSON file outside shared workspaces to persist the inference budget across
+restarts. The settings route requires both the local workspace owner and the adapter token.
 
 For a host managed through the CLI, on the workspace creator's Mac:
 
@@ -128,9 +168,8 @@ Mock rules: `admin` writes anywhere, `alice` in `frontend/`, `bob` in `backend/`
 
 ## Not done yet
 
-- The Prolog service (`policy/`) and the AgentDoG adapter (`agentdog/`) are drafts by Nolann, not yet validated by
-  their owners, and not yet started by the native app. Under the current contract a Prolog-only service publishes
-  nothing (no detector verdict means review).
+- The external Prolog service requires workspace and member facts. A Prolog-only configuration holds
+  an allowed change for review when there is no detector verdict.
 - A test between two physical machines.
 - The Security Center is macOS only.
 

@@ -29,6 +29,33 @@ struct InvariantShell: View {
         .searchable(text: $shell.search, placement: .toolbar, prompt: searchPrompt)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                if !shell.workspace.demo && !shell.workspace.inbox.isEmpty {
+                    Menu {
+                        ForEach(shell.workspace.inbox) { offer in
+                            Section(tr("\(offer.from) invites you to \(offer.project)", "\(offer.from) t’invite dans \(offer.project)", "\(offer.from) bjuder in dig till \(offer.project)")) {
+                                Button(tr("Join…", "Rejoindre…", "Gå med…")) {
+                                    shell.joiningOffer = offer
+                                    shell.setup = .join
+                                }
+                                Button(tr("Ignore", "Ignorer", "Ignorera")) {
+                                    Task { await shell.workspace.dismissInvitation(offer) }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label(tr("Invitations (\(shell.workspace.inbox.count))", "Invitations (\(shell.workspace.inbox.count))", "Inbjudningar (\(shell.workspace.inbox.count))"),
+                              systemImage: "envelope.badge")
+                    }
+                    .help(tr("Invitations from nearby Macs", "Invitations reçues des Mac à proximité", "Inbjudningar från Mac-datorer i närheten"))
+                }
+                if shell.space != nil && !shell.workspace.demo {
+                    Button {
+                        shell.showsNearby = true
+                    } label: {
+                        Label(tr("Invite nearby", "Inviter à proximité", "Bjud in i närheten"), systemImage: "person.badge.plus")
+                    }
+                    .help(tr("Invite a teammate on this network", "Inviter un coéquipier sur ce réseau", "Bjud in en kollega på det här nätverket"))
+                }
                 Button {
                     showsNotifications.toggle()
                 } label: {
@@ -53,9 +80,12 @@ struct InvariantShell: View {
                     .transition(.opacity)
             }
         }
-        .sheet(item: $shell.setup) { mode in
-            WorkspaceSetup(mode: mode) { mode, name, parent, invitation in
-                try await shell.workspace.connect(mode: mode, name: name, parent: parent, invitation: invitation)
+        .sheet(isPresented: $shell.showsNearby) {
+            if let space = shell.space { NearbyInviteView(model: shell.workspace, space: space) }
+        }
+        .sheet(item: $shell.setup, onDismiss: { shell.joiningOffer = nil }) { mode in
+            WorkspaceSetup(mode: mode, offer: shell.joiningOffer) { mode, name, parent, invitation, offer, agentDog in
+                try await shell.workspace.connect(mode: mode, name: name, parent: parent, invitation: invitation, offer: offer, agentDog: agentDog)
                 shell.destination = .overview
             }
         }

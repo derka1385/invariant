@@ -1,6 +1,19 @@
 import Foundation
 import Observation
 
+struct NearbyDevice: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let device: String
+    let platform: String
+}
+
+struct NearbyInvitation: Decodable, Identifiable {
+    let id: String
+    let from: String
+    let project: String
+}
+
 struct Workspace: Decodable, Identifiable {
     let id: String
     let name: String
@@ -335,6 +348,9 @@ final class WorkspaceModel {
     private(set) var demo = false
     private(set) var selected: Workspace?
     private(set) var error: String?
+    private(set) var nearby: [NearbyDevice] = []
+    private(set) var inbox: [NearbyInvitation] = []
+    private(set) var discoveryError: String?
     private var refreshGeneration = 0
     private var folderGeneration = 0
 
@@ -342,6 +358,12 @@ final class WorkspaceModel {
     private struct Files: Decodable { let files: [WorkspaceFile] }
     private struct Joined: Decodable { let id: String }
     private struct Invite: Decodable { let invitation: String }
+    private struct InviteCode: Decodable { let code: String }
+    private struct Nearby: Decodable {
+        let devices: [NearbyDevice]
+        let invitations: [NearbyInvitation]
+        let error: String?
+    }
     private struct SecurityActionResult: Decodable { let ok: Bool }
 
     func refresh() async {
@@ -448,15 +470,40 @@ final class WorkspaceModel {
         files = result.files
     }
 
-    func connect(mode: WorkspaceMode, name: String, parent: URL, invitation: String) async throws {
+    func connect(mode: WorkspaceMode, name: String, parent: URL, invitation: String, offer: String? = nil, agentDog: Bool = false) async throws {
         let response: Joined = try await engine.request(mode.rawValue, [
-            "name": name, "parent": parent.path, "invitation": invitation
+            "name": name, "parent": parent.path, "invitation": invitation,
+            "offer": offer ?? "", "agentdog": agentDog ? "true" : "false"
         ])
         let current: Spaces = try await engine.request("projects")
         guard let workspace = current.projects.first(where: { $0.id == response.id }) else {
             throw BridgeError(tr("The workspace was created but the list could not be reloaded.", "L’espace a été créé mais sa liste n’a pas pu être rechargée.", "Arbetsytan skapades men listan kunde inte läsas om."))
         }
         await open(workspace)
+        await refreshNearby()
+    }
+
+    func refreshNearby() async {
+        guard !demo else { return }
+        do {
+            let result: Nearby = try await engine.request("nearby")
+            nearby = result.devices
+            inbox = result.invitations
+            discoveryError = result.error
+        } catch {
+            nearby = []
+            discoveryError = error.localizedDescription
+        }
+    }
+
+    func sendInvite(to device: NearbyDevice, in space: Workspace) async throws -> String {
+        let result: InviteCode = try await engine.request("invite", ["id": space.id, "peer": device.id])
+        return result.code
+    }
+
+    func dismissInvitation(_ invitation: NearbyInvitation) async {
+        let result: SecurityActionResult? = try? await engine.request("dismissInvitation", ["offer": invitation.id])
+        if result?.ok == true { await refreshNearby() }
     }
 
     func invitation() async throws -> String {

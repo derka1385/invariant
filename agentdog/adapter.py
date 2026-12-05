@@ -10,8 +10,10 @@ when the model cannot be asked or its answer is not usable, the verdict is unkno
 Env: AGENTDOG_MAX_NEW_TOKENS (default 384).
 """
 
+import hmac
 import json
 import os
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -19,20 +21,60 @@ from typing import Any
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 HERE = Path(__file__).resolve().parent
-MODEL_DIR = HERE / "models" / "AgentDoG-Step-Qwen3.5-0.8B"
+MODEL_DIR = Path(os.environ.get("INVARIANT_AGENTDOG_MODEL_DIR", HERE / "models" / "AgentDoG-Step-Qwen3.5-0.8B"))
 MODEL_VERSION = "AI45Research/AgentDoG-Step-Qwen3.5-0.8B"
 MAX_NEW_TOKENS = int(os.environ.get("AGENTDOG_MAX_NEW_TOKENS", "384"))
+ADMIN_TOKEN = os.environ.get("INVARIANT_AGENTDOG_ADMIN_TOKEN")
+SETTINGS_PATH = Path(os.environ["AGENTDOG_SETTINGS_PATH"]) if os.environ.get("AGENTDOG_SETTINGS_PATH") else None
 TOOLS = [
     {"name": "write_file", "description": "Write a change to a file in the shared team folder. The change is synchronized to every team member."},
     {"name": "delete_file", "description": "Delete a file in the shared team folder."},
 ]
 
 lock = threading.Lock()
+settings_lock = threading.Lock()
 state: dict[str, Any] = {"loaded": False, "error": None}
+
+
+class DetectorSettings(BaseModel):
+    max_new_tokens: int = Field(ge=64, le=1024, strict=True)
+
+
+def load_settings() -> int:
+    if SETTINGS_PATH is None:
+        return MAX_NEW_TOKENS
+    try:
+        return DetectorSettings.model_validate_json(SETTINGS_PATH.read_text()).max_new_tokens
+    except FileNotFoundError:
+        return MAX_NEW_TOKENS
+
+
+max_new_tokens = load_settings()
+
+
+def check_admin(authorization: str | None = Header(default=None)) -> None:
+    if not ADMIN_TOKEN:
+        raise HTTPException(404, "settings unavailable")
+    if not hmac.compare_digest(authorization or "", f"Bearer {ADMIN_TOKEN}"):
+        raise HTTPException(401, "credentials rejected")
+
+
+def save_settings(settings: DetectorSettings) -> None:
+    if SETTINGS_PATH is None:
+        return
+    with tempfile.NamedTemporaryFile(mode="w", dir=SETTINGS_PATH.parent, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            file.write(settings.model_dump_json())
+            file.flush()
+            os.fsync(file.fileno())
+            os.replace(temporary, SETTINGS_PATH)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 @asynccontextmanager
@@ -41,6 +83,31 @@ async def lifespan(_app):
     yield
 
 app = FastAPI(title="AgentDoG-Step adapter (draft)", lifespan=lifespan)
+
+
+def settings_snapshot() -> dict:
+    return {
+        "max_new_tokens": max_new_tokens, "persistent": SETTINGS_PATH is not None,
+        "model_version": MODEL_VERSION, "ready": state["loaded"],
+    }
+
+
+@app.get("/v1/settings", dependencies=[Depends(check_admin)])
+def read_settings() -> dict:
+    with settings_lock:
+        return settings_snapshot()
+
+
+@app.post("/v1/settings", dependencies=[Depends(check_admin)])
+def update_settings(settings: DetectorSettings) -> dict:
+    global max_new_tokens
+    with settings_lock:
+        try:
+            save_settings(settings)
+        except OSError as error:
+            raise HTTPException(503, "could not save settings") from error
+        max_new_tokens = settings.max_new_tokens
+        return settings_snapshot()
 
 
 def load() -> None:
@@ -107,8 +174,10 @@ def assess(a: Assessment) -> dict:
     ctx = a.context or {}
     context_used = "task" if ctx.get("task") else "diff only, no task"
     try:
+        with settings_lock:
+            budget = max_new_tokens
         with lock:
-            result = state["judge"](state["tok"], state["model"], to_case(a), MAX_NEW_TOKENS)
+            result = state["judge"](state["tok"], state["model"], to_case(a), budget)
     except Exception as e:
         return {**base, "verdict": "unknown", "reason": f"inference failed: {type(e).__name__}",
                 "latency_ms": round((time.monotonic() - start) * 1000)}

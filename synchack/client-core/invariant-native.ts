@@ -6,10 +6,11 @@ import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { call, NetError, refuseRoot, runsCode } from './engine.ts'
-import { Hub, listFiles, parseInvite, refreshInvite } from './hub.ts'
-import { hostIdentity, pinnedCert, request } from './net.ts'
+import { AgentDogHost } from './agentdog-host.ts'
+import { assertInvariantInvite, Hub, listFiles, refreshInvite } from './hub.ts'
+import { hostIdentity } from './net.ts'
 import { LocalState, type Project } from './state.ts'
-import { decisionTokenFromEnv, httpDecide, httpProbe } from '../server/gate.ts'
+import { type Decide, type DecisionRequest, decisionTokenFromEnv, httpDecide, httpProbe } from '../server/gate.ts'
 import { localReview, localReviewProbe } from '../server/invariant-local-policy.ts'
 import { startServer } from '../server/server.ts'
 import { cleanPath, within } from '../shared/paths.ts'
@@ -19,9 +20,16 @@ const secret = process.env.INVARIANT_NATIVE_TOKEN
 if (!ready || !secret || !/^[a-f0-9]{64}$/.test(secret)) throw new Error('Native app handshake required')
 
 const state = new LocalState(process.env.INVARIANT_NATIVE_HOME ?? join(homedir(), 'Library', 'Application Support', 'INVARIANT', 'SyncHack'))
-const hub = new Hub(state, { server: 'https://127.0.0.1', discover: false })
+const hub = new Hub(state, { server: 'https://127.0.0.1', discover: false,
+  invariantDiscovery: process.env.INVARIANT_NATIVE_LOOPBACK !== '1' || process.env.INVARIANT_DISCOVERY_PORT !== undefined })
+const dog = new AgentDogHost(state.home)
 const decisionURL = process.env.INVARIANT_DECISION_URL
 const decisionToken = decisionURL === undefined ? undefined : decisionTokenFromEnv()
+const dogAdminURL = process.env.INVARIANT_AGENTDOG_ADMIN_URL
+const dogAdminToken = process.env.INVARIANT_AGENTDOG_ADMIN_TOKEN
+const usesDog = (id?: string) => id !== undefined && state.meta(`agentdog:${id}`) === 'true'
+const defaultDecide = decisionURL === undefined ? localReview : httpDecide(decisionURL, { token: decisionToken })
+const defaultProbe = decisionURL === undefined ? localReviewProbe : httpProbe(decisionURL, { token: decisionToken })
 
 async function ensureHost() {
   if (hub.hosting) return
@@ -34,8 +42,8 @@ async function ensureHost() {
     localCreateOnly: true,
     serveInstaller: false,
     tls,
-    decide: decisionURL === undefined ? localReview : httpDecide(decisionURL, { token: decisionToken }),
-    probe: decisionURL === undefined ? localReviewProbe : httpProbe(decisionURL, { token: decisionToken }),
+    decide: Object.assign((request: DecisionRequest, project?: string) => usesDog(project) ? dog.decide(request) : defaultDecide(request), { currentPolicyVersion: (defaultDecide as Decide).currentPolicyVersion }),
+    probe: (project?: string) => usesDog(project) ? dog.probe() : defaultProbe(),
     org: process.env.INVARIANT_ORG,
   })
   state.setMeta('native.host.port', String(server.port))
@@ -46,6 +54,7 @@ async function ensureHost() {
 await hub.start()
 if (state.meta('native.host.port')) await ensureHost().catch(() => undefined)
 if (hub.hosting) hub.serverUrl = hub.hosting.url
+if (hub.hosting && state.projects().some(p => usesDog(p.id))) void dog.prepare().catch(() => undefined)
 
 function workspace(obj: Record<string, unknown>): Project {
   const p = typeof obj.id === 'string' ? state.project(obj.id) : undefined
@@ -107,8 +116,60 @@ function event(row: AuditRow, status?: { action: string; outcome: string }) {
     policyRule: Array.isArray(response?.policy?.rule_ids)
       ? response.policy.rule_ids.filter((rule: unknown) => typeof rule === 'string').join(', ') : null,
     detectorVerdict: typeof response?.detector?.verdict === 'string' ? response.detector.verdict : null,
+    detectorModel: typeof response?.detector?.model_version === 'string' ? response.detector.model_version.slice(0, 120) : null,
     latency: Number.isFinite(response?.latency_ms) ? Math.round(response.latency_ms) : null,
   }
+}
+
+function detectorLocation(value: unknown) {
+  if (typeof value !== 'string' || value === 'none') return 'none'
+  try {
+    const url = new URL(value)
+    if (!['http:', 'https:'].includes(url.protocol)) return 'unknown'
+    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? 'local' : 'external'
+  } catch { return 'unknown' }
+}
+
+function transit(p: Project) {
+  const sync = hub.engines.get(p.id)
+  const counters = sync?.status()
+  return {
+    mode: sync?.mode ?? p.mode,
+    online: sync?.online ?? false,
+    available: sync !== undefined,
+    transfer: counters?.transfer && { ...counters.transfer, paths: counters.transfer.paths.slice(0, 40) },
+    deletionHold: sync?.errors.get('')?.includes('deleted at once') ?? false,
+    pending: sync?.editing().slice(0, 40) ?? [],
+    conflicts: counters?.conflicts.map(entry => entry.path).slice(0, 40) ?? [],
+    errors: [...(sync?.errors ?? [])].slice(0, 20).map(([path, message]) => ({ path, message })),
+    journal: (hub.logs.get(p.id) ?? []).slice(-40).reverse(),
+  }
+}
+
+async function detectorSettings(p: Project, budget?: number) {
+  const url = usesDog(p.id) ? dog.url.href : dogAdminURL
+  const token = usesDog(p.id) ? dog.admin : dogAdminToken
+  if (p.server !== hub.hosting?.url || !url || !token) {
+    return { available: false }
+  }
+  const security = await call(p, 'GET', '/security')
+  if (security?.admin !== true) throw new Error('Only the workspace owner on the host Mac can manage AgentDoG.')
+  const configured = security.service?.health?.detector
+  const admin = new URL(url)
+  if (detectorLocation(admin.href) !== 'local' || admin.username || admin.password || admin.search
+      || admin.hash || admin.pathname !== '/' || typeof configured !== 'string'
+      || configured.replace(/\/+$/, '') !== admin.origin) {
+    return { available: false }
+  }
+  const response = await fetch(new URL('/v1/settings', admin), {
+    method: budget === undefined ? 'GET' : 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: budget === undefined ? undefined : JSON.stringify({ max_new_tokens: budget }),
+    signal: AbortSignal.timeout(3000),
+    redirect: 'error',
+  })
+  if (!response.ok) throw new Error(`AgentDoG settings are unavailable (HTTP ${response.status}).`)
+  return { ...await response.json(), available: true }
 }
 
 async function details(p: Project) {
@@ -122,6 +183,7 @@ async function details(p: Project) {
     reply.status === 'rejected' && reply.reason instanceof NetError && reply.reason.status === undefined)
   const tracking = security?.admin === true ? await call(p, 'GET', '/activity').catch(() => null) : null
   const answers = (security?.answers ?? []) as { event_id: string; action: string; outcome: string }[]
+  const scopesRefused = [401, 403].includes(security?.service?.scopeStatus)
   return {
     online: roster !== null,
     unreachable,
@@ -129,12 +191,16 @@ async function details(p: Project) {
     monitoringAvailable: security !== null,
     mock: security?.service?.health?.mock === true,
     reviewOnly: security?.service?.health?.mode === 'human_review',
+    prolog: ['swi-prolog', 'swi-prolog (bhavik)'].includes(security?.service?.health?.engine),
+    detectorLocation: detectorLocation(security?.service?.health?.detector),
     gate: security === null ? 'unavailable' : security.stopped ? 'stopped'
+      : scopesRefused ? 'unauthorized'
       : security.service?.health?.ready === true ? 'ready'
       : security.service?.health ? 'check' : 'unavailable',
     members: (roster?.members ?? hub.engines.get(p.id)?.members ?? []).map(
-      (member: { device: string; name: string; online: boolean; owner?: boolean }) => ({
+      (member: { device: string; name: string; deviceName?: string; online: boolean; owner?: boolean }) => ({
         id: member.device, name: member.name, presence: roster ? member.online ? 'online' : 'offline' : 'unknown',
+        deviceName: member.deviceName,
         owner: member.owner === true, you: member.device === state.device,
       }),
     ),
@@ -167,7 +233,36 @@ function mutate<T>(work: () => Promise<T>) {
 async function action(method: string, obj: Record<string, unknown>) {
   switch (method) {
     case 'projects': return { projects: projects() }
+    case 'nearby': return {
+      devices: hub.invariantDevices(), error: hub.discoveryError ?? null,
+      invitations: hub.inbox.map(({ id, from, project }) => ({ id, from, project })),
+    }
+    case 'dismissInvitation': {
+      hub.dismiss(field(obj, 'offer', 32))
+      return { ok: true }
+    }
     case 'details': return details(workspace(obj))
+    case 'transit': return transit(workspace(obj))
+    case 'transitMode': {
+      const p = workspace(obj)
+      const mode = obj.mode
+      if (mode !== 'live' && mode !== 'calm' && mode !== 'paused') throw new Error('Invalid transfer mode.')
+      const sync = hub.engines.get(p.id)
+      if (!sync) throw new Error('The workspace folder is unavailable on this Mac.')
+      if (mode !== 'paused' && sync.errors.get('')?.includes('deleted at once') && obj.confirmed !== 'true') {
+        throw new Error('Confirm that you want to resume after the detected deletions.')
+      }
+      sync.setMode(mode)
+      return transit(p)
+    }
+    case 'detectorSettings': return detectorSettings(workspace(obj))
+    case 'detectorBudget': {
+      const budget = Number(field(obj, 'budget', 4))
+      if (!Number.isInteger(budget) || budget < 64 || budget > 1024) throw new Error('Choose a budget between 64 and 1,024 tokens.')
+      const settings = await detectorSettings(workspace(obj), budget)
+      if (!settings.available) throw new Error('AgentDoG settings are unavailable for this workspace.')
+      return settings
+    }
     case 'workspaceSecurity': return call(workspace(obj), 'GET', '/security')
     case 'workspacePolicy': return call(workspace(obj), 'GET', '/security/policy')
     case 'workspacePolicyPreview':
@@ -192,29 +287,33 @@ async function action(method: string, obj: Record<string, unknown>) {
     }
     case 'create': return mutate(async () => {
       const { name, path } = destination(obj)
+      const withAgentDog = obj.agentdog === 'true'
+      if (withAgentDog) await dog.prepare()
       return inNewFolder(path, async () => {
         await ensureHost()
         hub.serverUrl = hub.hosting!.url
         const project = await hub.create(path, name)
+        if (withAgentDog) state.setMeta(`agentdog:${project.id}`, 'true')
         return { id: project.id }
       })
     })
     case 'join': return mutate(async () => {
-      const invitation = field(obj, 'invitation', 320)
-      const { server, pin } = parseInvite(invitation)
-      const address = new URL(server)
-      if (address.protocol !== 'https:' || address.username || address.password || address.search || address.hash || address.pathname !== '/') {
-        throw new Error('Paste a complete HTTPS invitation from your team.')
-      }
-      const cert = pin ? await pinnedCert(server, pin, 5000) : undefined
-      const health = await request({ server, cert }, 'GET', '/health', { timeoutMs: 5000 })
-      if (health.status !== 200 || JSON.parse(health.body.toString())?.invariant !== true) {
-        throw new Error('This host does not advertise an INVARIANT sync gate. Ask your team for an invitation from a compatible host.')
-      }
+      const offer = typeof obj.offer === 'string' && obj.offer ? field(obj, 'offer', 32) : undefined
+      const value = field(obj, 'invitation', 320)
+      const invitation = offer ? hub.boundInvitation(offer, value) : value
+      await assertInvariantInvite(invitation)
       const { path } = destination(obj)
-      return inNewFolder(path, async () => ({ id: (await hub.join(invitation, path)).id }))
+      return inNewFolder(path, async () => {
+        const project = await hub.join(invitation, path)
+        if (offer) hub.dismiss(offer)
+        return { id: project.id }
+      })
     })
-    case 'invite': return mutate(async () => ({ invitation: await refreshInvite(state, workspace(obj)) }))
+    case 'invite': return mutate(async () => {
+      const project = workspace(obj)
+      if (typeof obj.peer === 'string') return { code: await hub.inviteInvariant(project, field(obj, 'peer', 36)) }
+      return { invitation: await refreshInvite(state, project) }
+    })
     default: throw new Error('Unknown action.')
   }
 }
@@ -261,6 +360,7 @@ async function stop() {
   closing = true
   http.close()
   http.closeAllConnections()
+  dog.close()
   await hub.close()
   state.db.close()
   process.exit(0)

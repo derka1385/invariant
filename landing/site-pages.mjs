@@ -75,9 +75,9 @@ export const pages = {
     dlStepsTitle: 'Three steps.',
     dl1: 'Unzip the archive and open INVARIANT.',
     dl2: 'Create a workspace, or paste an invitation from your team.',
-    dl3: 'Choose “Explorer le suivi” to see the manager map with sample data.',
+    dl3: 'Choose “Explore activity” to see the manager map with sample data.',
     dlNotarize: 'The build is not notarized by Apple, so macOS asks you to confirm the first launch.',
-    dlLanguage: 'The macOS interface is in French.',
+    dlLanguage: 'The macOS interface is in English.',
   },
 
   fr: {
@@ -154,9 +154,9 @@ export const pages = {
     dlStepsTitle: 'Trois étapes.',
     dl1: 'Décompresse l’archive et ouvre INVARIANT.',
     dl2: 'Crée un espace, ou colle une invitation de ton équipe.',
-    dl3: 'Choisis « Explorer le suivi » pour voir la carte manager avec des données d’exemple.',
+    dl3: 'Choisis « Explore activity » pour voir la carte manager avec des données d’exemple.',
     dlNotarize: 'Le build n’est pas notarisé par Apple : macOS te demande de confirmer le premier lancement.',
-    dlLanguage: 'L’interface macOS est en français.',
+    dlLanguage: 'L’interface macOS est en anglais.',
   },
 
   sv: {
@@ -233,8 +233,8 @@ export const pages = {
     dlStepsTitle: 'Tre steg.',
     dl1: 'Packa upp arkivet och öppna INVARIANT.',
     dl2: 'Skapa en arbetsyta, eller klistra in en inbjudan från ditt team.',
-    dl3: 'Välj ”Explorer le suivi” för att se kartan med exempeldata.',
+    dl3: 'Välj ”Explore activity” för att se kartan med exempeldata.',
     dlNotarize: 'Versionen är inte attesterad av Apple, så macOS ber dig bekräfta första starten.',
-    dlLanguage: 'Gränssnittet i macOS är på franska.',
+    dlLanguage: 'Gränssnittet i macOS är på engelska.',
   },
 };

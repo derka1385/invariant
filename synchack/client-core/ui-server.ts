@@ -12,7 +12,7 @@ import { cleanPath } from '../shared/paths.ts'
 import { decode, isText, lcs } from '../shared/merge.ts'
 import type { Hash } from '../shared/protocol.ts'
 import { call, refuseRoot } from './engine.ts'
-import { addFile, conflictText, openOut, installCommand, inviteFor, joinCommand, keepLocal, listFiles, parseInvite, previewLines, previewShare, refreshInvite, restore, setShared, type Hub } from './hub.ts'
+import { addFile, assertInvariantInvite, conflictText, openOut, installCommand, inviteFor, joinCommand, keepLocal, listFiles, previewLines, previewShare, refreshInvite, restore, setShared, type Hub } from './hub.ts'
 import type { Project } from './state.ts'
 
 const PAGE = new URL('./ui/index.html', import.meta.url)
@@ -78,7 +78,10 @@ export function snapshot(hub: Hub, { companion = false } = {}) {
     hosting: hub.hosting ? { install: installCommand(hub.hosting.port, hub.hosting.cert), encrypted: !!hub.hosting.cert } : null,
     hostError: hub.hostError ?? null,
     projects,
-    nearby: [...hub.nearby.keys()].sort().map(id => {
+    nearby: companion ? hub.invariantDevices().map(peer => ({
+      ...peer, device: `${peer.device} · ${peer.platform}`,
+      projects: projects.filter(project => project.members.some(member => member.device === peer.id)).map(project => project.id),
+    })) : [...hub.nearby.keys()].sort().map(id => {
       const [, name = id, device = ''] = id.replace(/ \(\d+\)$/, '').match(/^(.*) \((.*)\)$/) ?? [] // Bonjour renames duplicates "… (2)"
       return { id, name, device, projects: teamOf.get(id) ?? [] }
     }),
@@ -191,14 +194,8 @@ export async function startUi(hub: Hub, port = 0, { companion = false } = {}) {
     join: async b => {
       const invite = String(b.invite).trim()
       if (companion) {
-        try {
-          const { server, pin } = parseInvite(invite)
-          const url = new URL(server)
-          if (!pin || url.protocol !== 'https:' || url.username || url.password ||
-              url.pathname !== '/' || url.search || url.hash) throw new Error()
-        } catch {
-          fail('Paste the complete secure invitation from INVARIANT on the host Mac.')
-        }
+        try { await assertInvariantInvite(invite) }
+        catch (error) { fail((error as Error).message) }
       }
       const p = await hub.join(invite)
       return { id: p.id, name: p.name, root: tilde(p.root) }
@@ -219,8 +216,10 @@ export async function startUi(hub: Hub, port = 0, { companion = false } = {}) {
     invite: async b => ({ code: await hub.invite(project(b.project).id, String(b.peer)) }),
     refreshInvite: async b => ({ invite: await refreshInvite(hub.state, project(b.project)) }),
     accept: async b => {
-      const p = await hub.accept(String(b.id), String(b.code))
-      return { id: p.id, name: p.name, root: tilde(p.root) }
+      try {
+        const p = await hub.accept(String(b.id), String(b.code))
+        return { id: p.id, name: p.name, root: tilde(p.root) }
+      } catch (error) { fail((error as Error).message) }
     },
     dismiss: b => hub.dismiss(String(b.id)),
     dismissFlag: b => {
@@ -313,7 +312,7 @@ export async function startUi(hub: Hub, port = 0, { companion = false } = {}) {
     return given.length === token.length && timingSafeEqual(given, Buffer.from(token))
   }
   const clients = new Set<ServerResponse>()
-  const companionHidden = new Set(['create', 'preview', 'pickFolder', 'invite', 'refreshInvite', 'accept'])
+  const companionHidden = new Set(['create', 'preview', 'pickFolder', 'invite', 'refreshInvite'])
 
   async function route(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://x')

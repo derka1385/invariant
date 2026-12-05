@@ -28,7 +28,7 @@ export interface DecisionRequest {
 }
 
 /** Asks the security service. Its answer is untrusted until `read` has checked it. */
-export type Decide = ((req: DecisionRequest) => Promise<unknown>) & {
+export type Decide = ((req: DecisionRequest, project?: string) => Promise<unknown>) & {
   /** External services must supply a freshness check. In-process policies are fixed. */
   currentPolicyVersion?: () => Promise<string>
 }
@@ -555,7 +555,7 @@ export class Gate {
       content_sha256: w.to,
       diff,
       context: { task: null, agent_trace: null, source },
-    })
+    }, me.project)
     if (managed && answer && typeof answer === 'object') {
       const review = managed.decision === 'review_required' && read(answer, event, this.evaluationMode).verdict === 'allow'
       return { event, answer: { ...answer, workspace_policy: managed, ...(review && {

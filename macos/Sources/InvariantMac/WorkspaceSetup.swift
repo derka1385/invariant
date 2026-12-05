@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 struct WorkspaceSetup: View {
-    let submit: (WorkspaceMode, String, URL, String) async throws -> Void
+    let offer: NearbyInvitation?
+    let submit: (WorkspaceMode, String, URL, String, String?, Bool) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @FocusState private var entryFocused: Bool
@@ -13,7 +14,12 @@ struct WorkspaceSetup: View {
     @State private var error: String?
     @State private var busy = false
 
-    init(mode: WorkspaceMode, submit: @escaping (WorkspaceMode, String, URL, String) async throws -> Void) {
+    @State private var agentDog = true
+
+    init(mode: WorkspaceMode, offer: NearbyInvitation? = nil,
+         submit: @escaping (WorkspaceMode, String, URL, String, String?, Bool) async throws -> Void) {
+        _names = State(initialValue: offer.map { [.join: $0.project] } ?? [:])
+        self.offer = offer
         _mode = State(initialValue: mode)
         self.submit = submit
     }
@@ -36,7 +42,7 @@ struct WorkspaceSetup: View {
                     .font(.system(size: 26, weight: .medium)).tracking(-0.55)
                     .accessibilityAddTraits(.isHeader)
                 Text(joining
-                     ? tr("Paste the invitation from your team. INVARIANT checks the host and prepares your folder.", "Colle l’invitation reçue de ton équipe. INVARIANT vérifie l’hôte et prépare ton dossier.", "Klistra in inbjudan från teamet. INVARIANT kontrollerar värden och förbereder mappen.")
+                     ? offer.map { tr("Enter the code shown on \($0.from)’s screen to join their workspace.", "Saisis le code affiché sur l’écran de \($0.from) pour rejoindre son espace.", "Ange koden som visas på \($0.from)s skärm för att gå med i arbetsytan.") } ?? tr("Paste the invitation from your team. INVARIANT checks the host and prepares your folder.", "Colle l’invitation reçue de ton équipe. INVARIANT vérifie l’hôte et prépare ton dossier.", "Klistra in inbjudan från teamet. INVARIANT kontrollerar värden och förbereder mappen.")
                      : tr("Choose a name and location. INVARIANT creates the folder and starts the SyncHack host on this Mac.", "Choisis le nom et l’emplacement. INVARIANT crée le dossier et lance l’hôte SyncHack sur ce Mac.", "Välj namn och plats. INVARIANT skapar mappen och startar SyncHack-värden på den här Macen."))
                     .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -48,7 +54,7 @@ struct WorkspaceSetup: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
-            .disabled(busy)
+            .disabled(busy || offer != nil)
             .onChange(of: mode) { _, _ in
                 error = nil
                 entryFocused = true
@@ -58,12 +64,16 @@ struct WorkspaceSetup: View {
                 if joining {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(tr("Team invitation", "Invitation d’équipe", "Teaminbjudan")).font(.callout.weight(.medium))
-                        SecureField(tr("Paste the full link", "Colle le lien complet", "Klistra in hela länken"), text: $invitation)
+                        SecureField(offer == nil ? tr("Paste the full link", "Colle le lien complet", "Klistra in hela länken") : tr("Host code", "Code de l’hôte", "Värdens kod"), text: $invitation)
                             .accessibilityLabel(tr("Team invitation", "Invitation d’équipe", "Teaminbjudan"))
                             .focused($entryFocused)
                         Text(tr("Ask the owner who created the workspace for an invitation.", "Demande une invitation au responsable qui a créé l’espace.", "Be ägaren som skapade arbetsytan om en inbjudan."))
                             .font(.caption).foregroundStyle(Brand.muted)
                     }
+                } else {
+                    Toggle(tr("Analyze changes with AgentDoG", "Analyser les modifications avec AgentDoG", "Analysera ändringar med AgentDoG"), isOn: $agentDog)
+                    Text(tr("The model runs on this Mac. The workspace owner approves each publication.", "Le modèle tourne sur ce Mac. Le responsable de l’espace approuve chaque publication.", "Modellen körs på den här Macen. Arbetsytans ägare godkänner varje publicering."))
+                        .font(.caption).foregroundStyle(Brand.muted)
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     let label = joining ? tr("Folder name on this Mac", "Nom du dossier sur ce Mac", "Mappnamn på den här Macen") : tr("Workspace name", "Nom de l’espace", "Arbetsytans namn")
@@ -153,7 +163,7 @@ struct WorkspaceSetup: View {
         Task {
             defer { busy = false }
             do {
-                try await submit(mode, name, parent, cleanInvitation)
+                try await submit(mode, name, parent, cleanInvitation, offer?.id, !joining && agentDog)
                 dismiss()
             } catch {
                 self.error = recovery(for: error)

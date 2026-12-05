@@ -4,6 +4,7 @@
 node_modules/
 .build/
 macos/dist/
+windows/dist/
 .synchack/
 graphify-out/
 landing/downloads/*.zip

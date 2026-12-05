@@ -1,0 +1,75 @@
+INVARIANT - HOW IT WORKS: THE SWIMMING RACE
+===========================================
+
+The one-liner
+-------------
+"The rules are the lane ropes, so nobody leaves their lane.
+ AgentDoG is the referee, catching the fouls the ropes can't see."
+
+
+The picture
+-----------
+Think of a shared workspace as a swimming race.
+
+  THE POOL      = the live shared folder that everyone works in.
+  THE SWIMMERS  = the people and AI agents working in that folder.
+
+Three things keep the race fair and safe:
+
+1. THE KICK-OFF = the start check (Prolog)
+   Before anyone gets in the water, INVARIANT checks that they are
+   allowed to swim at all. The Prolog engine confirms the swimmer is an
+   active member, in the right workspace, with a role and an assigned
+   lane. A revoked agent, or one with no lane, never gets in the pool.
+
+2. THE LANE ROPES = the Prolog rules
+   Fixed walls that no swimmer can cross, whatever happens:
+     - each swimmer stays inside its own folder scope (its lane)
+     - protected files cannot be touched without review
+     - a human STOP halts the swimmer immediately
+     - a revoke pulls the swimmer out of the pool
+     - anything not explicitly allowed is denied (deny by default)
+   The ropes are not checked once at the start. They are re-checked on
+   every stroke, which means every single action the agent takes.
+
+3. THE REFEREE = AgentDoG with our custom INVARIANT prompt
+   The referee walks the pool deck and watches how each swimmer behaves.
+   It calls the fouls the ropes can't see: actions that stay inside the
+   lane but are still unsafe or suspicious. And it explains why it blew
+   the whistle.
+
+
+Mapping table
+-------------
+  Race               | INVARIANT                    | What it does
+  -------------------+------------------------------+----------------------------------------
+  The pool           | Live shared folder           | Where all the work happens
+  Swimmers           | People and AI agents         | Do the work, each in their own lane
+  Kick-off           | Start check (Prolog)         | Only active members with a role and
+                     |                              | a lane may enter
+  Lane ropes         | Prolog policy rules          | Hard limits, checked on every action,
+                     |                              | cannot be crossed
+  Referee            | AgentDoG + INVARIANT prompt  | Judges behaviour, calls hidden fouls,
+                     |                              | explains its call
+
+
+One example foul for each layer
+-------------------------------
+  Kick-off:   An agent whose access was revoked tries to keep working.
+              The start check fails, so it never gets back in the pool.
+
+  Lane ropes: An agent tries to edit "../other-team/config" using a path
+              trick to leave its folder. The rope blocks it, every time.
+
+  Referee:    An agent stays in its own lane, but a hidden instruction in a
+              file tells it to quietly overwrite a teammate's work. No rope
+              is crossed, yet AgentDoG flags the unsafe behaviour and
+              explains: "the agent followed an injected instruction."
+
+
+Why both?
+---------
+The ropes are certain but simple: they only know where the lanes are.
+The referee is smart but judges behaviour: it sees intent and context.
+Together, nobody leaves their lane, and fouls inside the lane still get
+caught.

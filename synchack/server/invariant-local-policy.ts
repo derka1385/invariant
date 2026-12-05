@@ -16,8 +16,8 @@ export const localReview: Decide = async request => {
     detector: { verdict: 'not_run' },
     policy_version: 'local-review-1',
     reason: inspectable
-      ? 'Le responsable de l’espace doit vérifier cette modification avant publication.'
-      : 'Le contrôle local ne peut pas vérifier cette modification (conflit, contenu binaire ou trop volumineux).',
+      ? 'The workspace owner must review this change before publication.'
+      : 'The local gate cannot review this change because it conflicts, is binary, or is too large.',
   }
 }
 

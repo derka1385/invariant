@@ -7,7 +7,7 @@ swift_args=(--package-path "$project_root" --configuration release --manifest-ca
 swift build "${swift_args[@]}"
 products="$(swift build "${swift_args[@]}" --show-bin-path)"
 
-app="$project_root/dist/INVARIANT.app"
+app="${INVARIANT_APP_OUTPUT:-$project_root/dist/INVARIANT.app}"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "$products/InvariantMac" "$app/Contents/MacOS/InvariantMac"
 install -m 644 "$project_root/Info.plist" "$app/Contents/Info.plist"

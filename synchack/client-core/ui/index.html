@@ -472,8 +472,8 @@ function renderSide() {
         ${S.nearby.length ? S.nearby.map(n => {
           const member = p && n.projects.includes(p.id)
           return `<div class="item">${avatar(n.name, true)}<span class="label">${esc(n.name)} <span class="t3">${esc(n.device)}</span></span>
-            ${p && !member ? `<button class="btn sm hover-only" data-act="invite-one" data-peer="${esc(n.id)}">Invite</button>` : member ? `<span class="meta" title="Already in ${esc(p.name)}">${icon('check', 'sm')}</span>` : ''}</div>`
-        }).join('') : '<div class="side-note">Teammates on this network who open SyncHack appear here.</div>'}
+            ${p && !member && !S.companion ? `<button class="btn sm hover-only" data-act="invite-one" data-peer="${esc(n.id)}">Invite</button>` : member ? `<span class="meta" title="Already in ${esc(p.name)}">${icon('check', 'sm')}</span>` : ''}</div>`
+        }).join('') : `<div class="side-note">Teammates on this network who open ${S.companion ? 'INVARIANT' : 'SyncHack'} appear here.</div>`}
       </div>
     </div>
     <div class="me">${avatar(S.me.user, true, 'lg')}<div class="who"><b>${esc(S.me.user)}</b>${S.hosting && !S.hosting.encrypted ? '<span style="color:var(--warn-text)" title="openssl is missing, so teammates connect over plain HTTP">Hosting · not encrypted</span>' : `<span>${esc(S.me.deviceName)} · ${host}</span>`}</div>
@@ -725,7 +725,7 @@ function renderInbox() {
     box.insertAdjacentHTML('beforeend', `<div class="inv" data-id="${esc(i.id)}" role="dialog" aria-label="Invitation from ${esc(i.from)}">
       <div class="top">${avatar(i.from, true, 'lg')}<div style="flex:1;min-width:0"><b>${esc(i.from)} invites you to ${esc(i.project)}</b><p>Enter the code shown on ${esc(i.from)}’s screen.</p></div>
         <button class="btn quiet icon sm" data-act="dismiss" data-id="${esc(i.id)}" aria-label="Dismiss">${icon('x', 'sm')}</button></div>
-      <div class="row2"><input class="field" maxlength="8" placeholder="ABC-123" autocomplete="off" spellcheck="false" aria-label="Invite code" data-code="${esc(i.id)}"><button class="btn primary" data-act="accept" data-id="${esc(i.id)}">Join</button></div>
+      <div class="row2"><input class="field" maxlength="9" placeholder="ABCD-1234" autocomplete="off" spellcheck="false" aria-label="Invite code" data-code="${esc(i.id)}"><button class="btn primary" data-act="accept" data-id="${esc(i.id)}">Join</button></div>
     </div>`)
     box.querySelector(`[data-code="${CSS.escape(i.id)}"]`)?.focus()
   }

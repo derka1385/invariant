@@ -66,7 +66,7 @@ export interface ServerOptions {
   approvalTtl?: number
   deletionGuard?: DeletionGuard
   /** INVARIANT: health and member scopes of the security service, for display. */
-  probe?: () => Promise<{ health: Record<string, unknown> | null; scopes: unknown; scopeStatus?: number | null }>
+  probe?: (project?: string) => Promise<{ health: Record<string, unknown> | null; scopes: unknown; scopeStatus?: number | null }>
   /** INVARIANT: when set, every change needs this service's "allow" before anyone else gets it. */
   decide?: Decide
   org?: string
@@ -335,7 +335,7 @@ export async function startServer({ port = 8787, host, serveInstaller = true, da
       }
     }
     if (rest === '/security' && req.method === 'GET' && gate) {
-      const service = probe ? await probe() : null
+      const service = probe ? await probe(project) : null
       if (service?.health?.agent_field === 'member_key' && service.scopes && typeof service.scopes === 'object') {
         // Scope labels in the Security Center are derived from current host members.
         const scopes = service.scopes as Record<string, unknown>

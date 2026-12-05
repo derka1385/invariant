@@ -9,6 +9,7 @@ with Hugging Face Transformers instead of vLLM.
 """
 
 import json
+import os
 import platform
 import sys
 import time
@@ -19,7 +20,7 @@ import transformers
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 HERE = Path(__file__).resolve().parent
-MODEL = HERE / "models" / "AgentDoG-Step-Qwen3.5-0.8B"
+MODEL = Path(os.environ.get("INVARIANT_AGENTDOG_MODEL_DIR", HERE / "models" / "AgentDoG-Step-Qwen3.5-0.8B"))
 sys.path.insert(0, str(MODEL))
 from step_inference import parse_response, render_prompt  # noqa: E402  (official helper, read before use)
 

@@ -197,6 +197,7 @@ export class ProjectSync extends EventEmitter {
   private prefetched = new Map<Hash, Buffer>()
   private queue: Promise<void> = Promise.resolve() // every sync step runs here, one at a time
   private flushQueued = false
+  private transfer?: { direction: 'send' | 'receive'; paths: string[] }
   private backoff = 0
   private lastMsg = 0
   private stopped = false
@@ -288,6 +289,7 @@ export class ProjectSync extends EventEmitter {
       mode: this.mode,
       online: this.online,
       pending: this.timers.size + this.ready.size,
+      transfer: this.transfer,
       conflicts: [...this.conflicts.values()],
       members: this.members,
       errors: Object.fromEntries(this.errors),
@@ -464,12 +466,17 @@ export class ProjectSync extends EventEmitter {
       ops.sort((x, y) => Number(x.hash !== null) - Number(y.hash !== null)) // deletes first (case-only renames)
       if (!existsSync(this.root)) return this.fail('', 'project folder is missing; sync stopped') // moved mid-flush
       try {
-        if (ops.length) await this.push(ops, blobs)
+        if (ops.length) {
+          this.transfer = { direction: 'send', paths: ops.map(op => op.path) }
+          await this.push(ops, blobs)
+        }
       } catch (e) {
         for (const op of ops) this.ready.add(op.path)
         this.log(`upload failed, retrying: ${(e as Error).message}`)
         setTimeout(() => this.kick(), 2000).unref()
         return
+      } finally {
+        this.transfer = undefined
       }
     }
   }
@@ -577,6 +584,7 @@ export class ProjectSync extends EventEmitter {
     if (this.ignored(path)) return // ignored here means invisible both ways (e.g. our own .env)
     const st = this.state.file(this.p.id, path)
     if (h.version <= st.version) return // duplicate, echo of our own upload, or outdated
+    this.transfer = { direction: 'receive', paths: [path] }
     try {
       const disk = (await this.read(path))?.hash ?? null
       if (disk === h.hash || (disk === st.hash && (await this.place(path, h.hash, disk)))) {
@@ -596,6 +604,8 @@ export class ProjectSync extends EventEmitter {
     } catch (e) {
       if (e instanceof NetError) throw e
       this.fail(path, e)
+    } finally {
+      this.transfer = undefined
     }
   }
 

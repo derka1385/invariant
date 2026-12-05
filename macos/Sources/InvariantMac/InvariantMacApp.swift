@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct InvariantMacApp: App {
+    @NSApplicationDelegateAdaptor(InvariantAppDelegate.self) private var appDelegate
     @State private var host = Host()
 
     var body: some Scene {
@@ -35,6 +36,14 @@ struct InvariantMacApp: App {
         } label: {
             Image(nsImage: Brand.menuBarMark).accessibilityLabel("INVARIANT")
         }
+    }
+}
+
+private final class InvariantAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+              let icon = NSImage(contentsOf: url) else { return }
+        NSApp.applicationIconImage = icon
     }
 }
 

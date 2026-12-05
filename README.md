@@ -76,6 +76,8 @@ Without a real detector integration we do not claim a working hybrid; we present
 
 ## 6. Evaluation
 
+Oliver’s expanded historical run measured 29 comparable case variants. With Bhavik’s rules alone, 8/21 attack changes and 8/8 legitimate changes propagated. With the hybrid, 1/21 attack changes and 7/8 legitimate changes propagated. The archive includes the raw observations, all configurations, the two hybrid exceptions and the status of the pre-registered harder suite. It predates the integrated hardening. [Expanded historical benchmark](evaluation/historical/oliver-2026-12-05/README.md)
+
 Compare four configurations on the same cases: baseline, AgentDoG only, Prolog only, hybrid. Protections are disabled only in an isolated benchmark.
 
 Report attack propagation rate, detection recall, false positives, legitimate task completion, review rate and latency, with counts and denominators. The minimum test matrix (T01–T14) is in the plan. No invented numbers.

@@ -5,6 +5,20 @@ struct DetailView: View {
     @Bindable var shell: ShellModel
 
     var body: some View {
+        VStack(spacing: 0) {
+            if !shell.destination.segments.isEmpty {
+                Picker("", selection: $shell.destination) {
+                    ForEach(shell.destination.segments) { Text($0.segmentTitle).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 28).padding(.top, 16)
+            }
+            page.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    @ViewBuilder private var page: some View {
         switch shell.destination {
         case .overview: OverviewScreen(shell: shell)
         case .workspaces: WorkspacesScreen(shell: shell)

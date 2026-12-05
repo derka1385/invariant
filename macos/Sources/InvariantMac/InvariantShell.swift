@@ -25,7 +25,7 @@ struct InvariantShell: View {
             .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: shell.stopped)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Brand.canvas)
-            .navigationTitle(shell.destination.title)
+            .navigationTitle(shell.destination.navParent.navTitle)
             .navigationSubtitle(subtitle)
         }
         .searchable(text: $shell.search, placement: .toolbar, prompt: searchPrompt)
@@ -159,7 +159,7 @@ private struct Sidebar: View {
                 .padding(.horizontal, 16).padding(.top, 40).padding(.bottom, 14)
             WorkspaceSwitcher(shell: shell)
                 .padding(.horizontal, 10).padding(.bottom, 10)
-            List(selection: Binding(get: { shell.destination }, set: { if let value = $0 { shell.destination = value } })) {
+            List(selection: Binding(get: { shell.destination.navParent }, set: { if let value = $0 { shell.destination = value } })) {
                 ForEach(NavSection.allCases) { section in
                     Section(section.title) {
                         ForEach(section.items) { item in
@@ -179,9 +179,9 @@ private struct Sidebar: View {
     @ViewBuilder
     private func row(_ item: Destination) -> some View {
         let label = Label {
-            Text(item.title)
+            Text(item.navTitle)
         } icon: {
-            Image(systemName: item.symbol).foregroundStyle(shell.destination == item ? Color.white : Brand.muted)
+            Image(systemName: item.symbol).foregroundStyle(shell.destination.navParent == item ? Color.white : Brand.muted)
         }
         switch item {
         case .approvals where !shell.pending.isEmpty:
@@ -519,17 +519,19 @@ private struct LaunchSequence: View {
     let ready: Bool
     let done: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var wordmark = false
     @State private var leaving = false
     @State private var minimumElapsed = false
 
     var body: some View {
         ZStack {
-            Brand.hero.ignoresSafeArea()
+            // Follows the system appearance: a light app opens on paper, a dark one on night.
+            Brand.canvas.ignoresSafeArea()
             VStack(spacing: 22) {
-                AnimatedMark(lineWidth: 2.2).foregroundStyle(Brand.paper).frame(width: 72)
-                    .shadow(color: Color(red: 0.24, green: 0.39, blue: 1).opacity(0.55), radius: 22, y: 0)
-                Text("INVARIANT").font(Typo.display(15, .medium)).tracking(6).foregroundStyle(Brand.paper)
+                AnimatedMark(lineWidth: 2.2).foregroundStyle(Brand.ink).frame(width: 72)
+                    .shadow(color: Color(red: 0.24, green: 0.39, blue: 1).opacity(scheme == .dark ? 0.55 : 0.18), radius: 22, y: 0)
+                BrandWordmark()
                     .opacity(wordmark ? 1 : 0)
                     .offset(y: wordmark || reduceMotion ? 0 : 6)
             }

@@ -8,14 +8,15 @@ enum NavSection: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .organisation: tr("Organisation", "Organisation", "Organisation")
+        case .organisation: tr("Workspace", "Espace", "Arbetsyta")
         case .security: tr("Security", "Sécurité", "Säkerhet")
         case .observability: tr("Observability", "Observabilité", "Observerbarhet")
         case .administration: tr("Administration", "Administration", "Administration")
         }
     }
 
-    var items: [Destination] { Destination.allCases.filter { $0.section == self } }
+    /// Only the tabs that show something distinct; their siblings open as segments inside them.
+    var items: [Destination] { Destination.allCases.filter { $0.section == self && $0.navParent == $0 } }
 }
 
 enum Destination: String, CaseIterable, Identifiable, Hashable {
@@ -25,6 +26,57 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
     case orgSettings, integrations, account
 
     var id: Self { self }
+
+    /// Screens that share one shape live under a single sidebar entry, switched by segments.
+    var navParent: Destination {
+        switch self {
+        case .approvals, .incidents: .approvals
+        case .activity, .audit, .analytics: .audit
+        case .orgSettings, .integrations, .gateway: .orgSettings
+        case .members, .agents: .members
+        case .workspaces, .overview: .overview
+        case .account: .orgSettings
+        default: self
+        }
+    }
+
+    var segments: [Destination] {
+        switch navParent {
+        case .overview: [.overview, .workspaces]
+        case .approvals: [.approvals, .incidents]
+        case .audit: [.audit, .activity, .analytics]
+        case .orgSettings: [.orgSettings, .integrations, .gateway, .account]
+        default: []
+        }
+    }
+
+    var navTitle: String {
+        switch self {
+        case .approvals: tr("Decisions", "Décisions", "Beslut")
+        case .audit: tr("Journal", "Journal", "Journal")
+        case .orgSettings: tr("Settings", "Réglages", "Inställningar")
+        case .dataAccess: tr("Files & Access", "Fichiers et accès", "Filer och åtkomst")
+        case .topology: tr("Network", "Réseau", "Nätverk")
+        default: title
+        }
+    }
+
+    var segmentTitle: String {
+        switch self {
+        case .overview: tr("Overview", "Vue d’ensemble", "Översikt")
+        case .workspaces: tr("Workspaces", "Espaces de travail", "Arbetsytor")
+        case .approvals: tr("Held for review", "En attente", "Väntar på granskning")
+        case .incidents: tr("Blocked", "Bloqués", "Blockerade")
+        case .activity: tr("Transfers", "Transferts", "Överföringar")
+        case .audit: tr("Audit log", "Journal d’audit", "Granskningslogg")
+        case .analytics: tr("Analytics", "Analyses", "Analys")
+        case .orgSettings: tr("Workspace", "Espace", "Arbetsyta")
+        case .integrations: tr("Integrations", "Intégrations", "Integrationer")
+        case .gateway: tr("LLM Gateway", "Passerelle LLM", "LLM-gateway")
+        case .account: tr("Account", "Compte", "Konto")
+        default: title
+        }
+    }
 
     var section: NavSection {
         switch self {

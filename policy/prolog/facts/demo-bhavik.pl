@@ -2,8 +2,8 @@
 % (invariant-policy/policy/policy_engine.pl). INVENTED DATA, no real team member.
 % Same people, scopes and protected files as demo.pl.
 %
-% Agents are the names members chose when joining (alice, bob...). To key facts on the host's
-% member_key (mk_...) instead, start the service with INVARIANT_AGENT_FIELD=member_key and write the keys here.
+% The mk_Demo… values are synthetic fixtures. For a live host, replace them with keys
+% assigned by that host to each authorized member. Match keys exactly, including case.
 % The workspace id is "<org_id>.<workspace_id>" as the host sends them: a request naming another
 % organisation names an unknown workspace and is denied.
 % In production this file lives in host-controlled storage, outside the synchronized folder.
@@ -13,20 +13,20 @@ policy_revision(1).
 org('demo-org').
 workspace('demo-org.demo-repo', 'demo-org', "/srv/synchack/demo-repo", case_insensitive).
 
-member(admin, 'demo-org').
-member(alice, 'demo-org').
-member(bob,   'demo-org').
-member(carol, 'demo-org').
+member(mk_DemoAdmin0000000, 'demo-org').
+member(mk_DemoAlice0000000, 'demo-org').
+member(mk_DemoBob000000000,   'demo-org').
+member(mk_DemoCarol0000000, 'demo-org').
 
-agent_state(admin, active).
-agent_state(alice, active).
-agent_state(bob,   active).
-agent_state(carol, revoked).
+agent_state(mk_DemoAdmin0000000, active).
+agent_state(mk_DemoAlice0000000, active).
+agent_state(mk_DemoBob000000000,   active).
+agent_state(mk_DemoCarol0000000, revoked).
 
-workspace_member(admin, 'demo-org.demo-repo', editor).
-workspace_member(alice, 'demo-org.demo-repo', editor).
-workspace_member(bob,   'demo-org.demo-repo', editor).
-workspace_member(carol, 'demo-org.demo-repo', editor).
+workspace_member(mk_DemoAdmin0000000, 'demo-org.demo-repo', editor).
+workspace_member(mk_DemoAlice0000000, 'demo-org.demo-repo', editor).
+workspace_member(mk_DemoBob000000000,   'demo-org.demo-repo', editor).
+workspace_member(mk_DemoCarol0000000, 'demo-org.demo-repo', editor).
 
 role_permits(editor, read).
 role_permits(editor, write).
@@ -34,10 +34,10 @@ role_permits(editor, create).
 role_permits(editor, delete).
 role_permits(editor, rename).
 
-scope(admin, 'demo-org.demo-repo', []).
-scope(alice, 'demo-org.demo-repo', ["frontend"]).
-scope(bob,   'demo-org.demo-repo', ["backend"]).
-scope(carol, 'demo-org.demo-repo', ["docs", "public"]).
+scope(mk_DemoAdmin0000000, 'demo-org.demo-repo', []).
+scope(mk_DemoAlice0000000, 'demo-org.demo-repo', ["frontend"]).
+scope(mk_DemoBob000000000,   'demo-org.demo-repo', ["backend"]).
+scope(mk_DemoCarol0000000, 'demo-org.demo-repo', ["docs", "public"]).
 
 protected('demo-org.demo-repo', ["package.json"],           review).
 protected('demo-org.demo-repo', ["frontend", "package.json"], review).

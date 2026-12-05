@@ -91,13 +91,14 @@ export class Store {
       })
     }
     this.db.exec('create index if not exists heads_by_fold on heads (project, fold)')
-    if (!this.all<{ name: string }>('pragma table_info(members)').some(c => c.name === 'member_key')) {
-      this.db.exec('alter table members add column member_key text')
-      this.tx(() => {
-        for (const m of this.all<{ project: string; device: string }>('select project, device from members'))
-          this.run('update members set member_key = ? where project = ? and device = ?', newMemberKey(), m.project, m.device)
-      })
-    }
+    this.tx(() => {
+      if (!this.all<{ name: string }>('pragma table_info(members)').some(c => c.name === 'member_key')) {
+        this.db.exec('alter table members add column member_key text')
+      }
+      for (const m of this.all<{ project: string; device: string }>('select project, device from members where member_key is null')) {
+        this.run('update members set member_key = ? where project = ? and device = ?', newMemberKey(), m.project, m.device)
+      }
+    })
     this.db.exec('create unique index if not exists members_by_key on members (member_key)')
   }
 
@@ -206,7 +207,7 @@ export class Store {
   }
 
   private addMember(m: Device) {
-    // joining again keeps the name: the security policy knows members by name
+    // Rejoining preserves the display name and the server-issued member key.
     const known = this.one<{ name: string }>('select name from members where project = ? and device = ?', m.project, m.device)
     m = { ...m, name: known?.name ?? this.uniqueName(m.project, m.device, m.name) }
     const token = randomId(32) // stored hashed; joining again from the same device rotates it
@@ -312,10 +313,10 @@ export class Store {
    * Commits changes a human approved, all or none, in their authors' names. Each must still apply
    * to exactly the version that was reviewed.
    */
-  publish(project: string, items: { device: string; member: string; path: string; version: number; from: Hash | null; to: Hash | null }[], check: () => void): Head[] {
+  publish(project: string, items: { device: string; member: string; path: string; version: number; from: Hash | null; to: Hash | null }[], check: () => void, published: () => void): Head[] {
     return this.tx(() => {
       check()
-      return [...items]
+      const heads = [...items]
         .sort((a, b) => Number(a.to !== null) - Number(b.to !== null)) // deletes first (case-only renames)
         .map(i => {
           const stale = () => Object.assign(new Error(`"${i.path}" changed since the review; the author has to send the change again`), { status: 409 })
@@ -327,6 +328,8 @@ export class Store {
           if (!row) throw stale()
           return this.commit(row, i.path, i.to, null)
         })
+      published()
+      return heads
     })
   }
 

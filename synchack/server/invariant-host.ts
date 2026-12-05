@@ -13,12 +13,13 @@ const dataDir = resolve(process.env.INVARIANT_HOME ?? join(homedir(), '.invarian
 if (within(fileURLToPath(new URL('../..', import.meta.url)), dataDir)) throw new Error(`INVARIANT_HOME must be outside the project folder, not ${dataDir}`)
 
 const url = process.env.INVARIANT_DECISION_URL ?? 'http://127.0.0.1:8102'
+const token = process.env.INVARIANT_API_TOKEN
 const s = await startServer({
   port: Number(process.env.INVARIANT_PORT ?? 8788),
   dataDir,
-  decide: httpDecide(url, { timeoutMs: Number(process.env.INVARIANT_TIMEOUT_MS) || undefined, token: process.env.INVARIANT_API_TOKEN }),
+  decide: httpDecide(url, { timeoutMs: Number(process.env.INVARIANT_TIMEOUT_MS) || undefined, token }),
   org: process.env.INVARIANT_ORG,
-  probe: httpProbe(url),
+  probe: httpProbe(url, { token }),
   log: line => console.log(`${new Date().toISOString()} ${line}`),
 })
 console.log(`INVARIANT host on port ${s.port} (plain HTTP: synthetic data only), data in ${dataDir}, decisions from ${url}`)

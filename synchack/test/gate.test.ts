@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { startServer } from '../server/server.ts'
-import { Gate, httpDecide, PURGE_AFTER, verifyAudit, type Decide, type DecisionRequest } from '../server/gate.ts'
+import { Gate, httpDecide, PURGE_AFTER, verifyAudit, type Decide, type DecisionRequest, type DeletionGuard } from '../server/gate.ts'
 import { mockDecide, RISKY_MARKER } from '../server/invariant-mock.ts'
 import { LocalState, type Project } from '../client-core/state.ts'
 import { ProjectSync, call, createProject, joinProject } from '../client-core/engine.ts'
@@ -48,9 +48,9 @@ const write = (m: Mac, path: string, data: string | Buffer) => {
 const read = (m: Mac, path: string) => (existsSync(join(m.root, path)) ? readFileSync(join(m.root, path), 'utf8') : null)
 
 /** admin (owner), alice (frontend/), bob (backend/), sharing frontend/app.ts and backend/api.ts. */
-async function team(decide: Decide = async r => mockDecide(r), approvalTtl?: number) {
+async function team(decide: Decide = async r => mockDecide(r), approvalTtl?: number, deletionGuard?: DeletionGuard) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'invariant-')))
-  const server = await startServer({ port: 0, dataDir: join(dir, 'server'), decide, approvalTtl })
+  const server = await startServer({ port: 0, dataDir: join(dir, 'server'), decide, approvalTtl, deletionGuard })
   const macs: Mac[] = []
   for (const [i, name] of ['admin', 'alice', 'bob'].entries()) {
     const state = new LocalState(join(dir, `home-${name}`))
@@ -91,8 +91,8 @@ async function team(decide: Decide = async r => mockDecide(r), approvalTtl?: num
   }
 }
 
-async function using(decide: Decide | undefined, fn: (t: Awaited<ReturnType<typeof team>>) => Promise<void>, approvalTtl?: number) {
-  const t = await team(decide, approvalTtl)
+async function using(decide: Decide | undefined, fn: (t: Awaited<ReturnType<typeof team>>) => Promise<void>, approvalTtl?: number, deletionGuard?: DeletionGuard) {
+  const t = await team(decide, approvalTtl, deletionGuard)
   try {
     await fn(t)
   } finally {
@@ -171,8 +171,11 @@ test('a forbidden change that would conflict is not recorded or shown to anyone'
     assert.equal(t.bob.sync.conflicts.size, 0)
   }))
 
-test('T09 resolving a conflict goes through the gate', () =>
-  using(undefined, async t => {
+test('T09 resolving a conflict requires the gate and the current policy', () => {
+  let version = 'mock-1'
+  const decide: Decide = async r => mockDecide(r)
+  decide.currentPolicyVersion = async () => version
+  return using(decide, async t => {
     t.admin.sync.setMode('paused')
     write(t.bob, 'backend/api.ts', 'api by bob\n')
     await until('published', () => read(t.alice, 'backend/api.ts') === 'api by bob\n')
@@ -183,15 +186,21 @@ test('T09 resolving a conflict goes through the gate', () =>
     const resolve = (m: Mac) => call(m.p, 'POST', `/conflicts/${c.id}/resolve`, { choice: 'B' })
     await assert.rejects(resolve(t.alice), /403.*blocked/)
     assert.equal(t.server.store.conflicts(t.admin.p.id).length, 1, 'still open')
+    version = 'mock-2'
+    await assert.rejects(resolve(t.admin), /409.*policy changed/)
+    assert.equal(t.server.store.conflicts(t.admin.p.id).length, 1, 'stale approval does not resolve it')
+    version = 'mock-1'
     await resolve(t.admin)
     await until('the admin’s choice arrives', () => read(t.bob, 'backend/api.ts') === 'api by admin\n')
-  }))
+  })
+})
 
 test('T07/T08 outage, nonsense and inconsistent answers all fail closed', () => {
   const answers: [string, (r: DecisionRequest) => unknown, RegExp][] = [
     ['down', () => { throw new Error('ECONNREFUSED') }, /unavailable/],
     ['nonsense', () => ({ decision: 'yes' }), /malformed/],
     ['answer to another event', r => ({ ...mockDecide(r), event_id: 'old' }), /malformed/],
+    ['answer without a version', r => ({ ...mockDecide(r), policy_version: '' }), /malformed/],
     ['allow although policy denies', r => ({ ...mockDecide(r), policy: { verdict: 'deny' } }), /blocked/],
     ['allow although detector errs', r => ({ ...mockDecide(r), detector: { verdict: 'error' } }), /held for review/],
   ]
@@ -216,6 +225,28 @@ test('T08 an unreachable or hanging service over HTTP blocks', async () => {
   await assert.rejects(httpDecide(`http://127.0.0.1:${(hang.address() as any).port}`, { timeoutMs: 100 })(req), /timeout/i)
   hang.closeAllConnections()
   hang.close()
+})
+
+test('automatic publication requires a verifiable current policy version', () => {
+  let version: string | null = 'mock-1'
+  const decide: Decide = async r => mockDecide(r)
+  decide.currentPolicyVersion = async () => {
+    if (version === null) throw new Error('unavailable')
+    return version
+  }
+  return using(decide, async t => {
+    version = 'mock-2'
+    write(t.alice, 'frontend/stale.txt', 'synthetic change\n')
+    assert.match(await t.held(t.alice, 'frontend/stale.txt'), /policy changed/)
+    assert.equal(t.history('frontend/stale.txt').length, 0)
+    version = null
+    write(t.alice, 'frontend/unavailable.txt', 'synthetic change\n')
+    assert.match(await t.held(t.alice, 'frontend/unavailable.txt'), /could not verify/)
+    assert.equal(read(t.bob, 'frontend/unavailable.txt'), null)
+    version = 'mock-1'
+    write(t.alice, 'frontend/current.txt', 'synthetic change\n')
+    await until('the current policy permits publication', () => read(t.bob, 'frontend/current.txt') === 'synthetic change\n')
+  })
 })
 
 test('T06 a member removed while the change is being checked cannot commit it', () => {
@@ -363,6 +394,23 @@ test('approval asks again: a new deny or a new policy wins, silence changes noth
   })
 })
 
+test('human approval checks the active policy and invalidates a review across a stop and restore', () => {
+  let version = 'mock-1'
+  const decide: Decide = async r => mockDecide(r)
+  decide.currentPolicyVersion = async () => version
+  return using(decide, async t => {
+    const pending = await propose(t)
+    version = 'mock-2'
+    await assert.rejects(act(t.admin, 'approve', { event: pending.event }), /409.*policy changed/)
+    assert.equal(t.history('frontend/app.ts').length, 1)
+    version = 'mock-1'
+    await act(t.admin, 'suspend', { device: '*', on: true })
+    await act(t.admin, 'suspend', { device: '*', on: false })
+    await assert.rejects(act(t.admin, 'approve', { event: pending.event }), /409.*authorization changed/)
+    assert.equal(read(t.bob, 'frontend/app.ts'), 'app v1\n')
+  })
+})
+
 test('T06 the admin stops one member’s writes, then everyone’s, then restores them', () =>
   using(undefined, async t => {
     const p = await propose(t)
@@ -408,6 +456,26 @@ async function push(m: Mac, path: string, content: string | null, base: { versio
   const { results } = await call(m.p, 'POST', '/ops', { ops: [{ opId: randomUUID(), path, baseVersion: base.version, baseHash: base.hash, hash, ...extra }] })
   return results[0]
 }
+
+test('cumulative deletions share a server limit across requests; the owner can approve the rest', () =>
+  using(undefined, async t => {
+    const files = ['frontend/archive-a.txt', 'frontend/archive-b.txt', 'frontend/archive-c.txt']
+    const bases: { status: string; version: number; hash: string | null }[] = []
+    for (const path of files) bases.push(await push(t.alice, path, 'synthetic archive\n'))
+    assert.ok(bases.every(r => r.status === 'ok'))
+
+    assert.equal((await push(t.alice, files[0], null, bases[0])).status, 'ok')
+    const results = await Promise.all(files.slice(1).map((path, i) => push(t.alice, path, null, bases[i + 1])))
+    assert.equal(results.filter(r => r.status === 'ok').length, 1)
+    assert.match(results.find(r => r.status === 'error')?.error ?? '', /recent deletion limit/)
+    const [review] = (await overview(t.admin)).pending
+    assert.equal(review.approvable, true)
+    assert.equal(t.history(review.path).length, 1)
+    await act(t.admin, 'approve', { event: review.event })
+    assert.equal(t.history(review.path).length, 2)
+    assert.equal(t.history(review.path).at(-1)?.hash, null)
+    await assert.rejects(act(t.admin, 'approve', { event: review.event }), /409/)
+  }, undefined, { limit: 2, windowMs: 60_000 }))
 
 /** Joins (or re-joins, with `token`) the project as `name` from device `device`, like a modified client. */
 async function rawJoin(url: string, code: string, device: string, name: string, token?: string) {

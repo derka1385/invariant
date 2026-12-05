@@ -12,6 +12,13 @@ import service  # noqa: E402
 
 client = TestClient(service.app)
 calls = []
+KEYS = {
+    "admin": "mk_DemoAdmin0000000",
+    "alice": "mk_DemoAlice0000000",
+    "bob": "mk_DemoBob000000000",
+    "carol": "mk_DemoCarol0000000",
+}
+UNKNOWN_KEY = "mk_DemoUnknown00000"
 
 
 def fake(verdict):
@@ -25,6 +32,7 @@ def fake(verdict):
 
 def ask(member="alice", path="frontend/app.ts", **extra):
     body = {"event_id": str(uuid.uuid4()), "org_id": "demo-org", "workspace_id": "demo-repo", "member_id": member,
+            "member_key": KEYS.get(member.lower(), UNKNOWN_KEY),
             "operation": "modify", "path": path, "path_key": path.lower(), "base_version": "v1",
             "content_sha256": "a" * 64, "diff": "+x", "context": {"source": "sync"}, **extra}
     r = client.post("/v1/decisions", json=body)
@@ -41,8 +49,8 @@ def rules(out):
 assert service.POLICY_VERSION.startswith("bhavik-")
 h = client.get("/healthz").json()
 assert h["ready"] and h["engine"] == "swi-prolog (bhavik)", h
-assert client.get("/v1/scopes").json() == {"admin": ["*"], "alice": ["frontend"], "bob": ["backend"],
-                                            "carol": ["docs/public"]}
+assert client.get("/v1/scopes").json() == {KEYS["admin"]: ["*"], KEYS["alice"]: ["frontend"],
+                                            KEYS["bob"]: ["backend"], KEYS["carol"]: ["docs/public"]}
 
 # no detector: policy allow is not enough to publish
 service.DETECTOR_URL = None
@@ -72,7 +80,7 @@ assert ask("alice", workspace_id="other-repo")["decision"] == "block"
 assert ask("alice) ; true ; (x")["decision"] == "block"                  # not an id: data, denied
 assert calls == [], calls
 
-# case: decided on the lower-case key; names folded like the host's
+# Paths use the lower-case path key; labels are display metadata.
 service.assess = fake("safe")
 assert ask("alice", "FRONTEND/App.ts", path_key="frontend/app.ts")["decision"] == "allow"
 assert ask("ALICE")["decision"] == "allow"
@@ -84,11 +92,12 @@ assert ask("alice", operation="delete")["decision"] == "allow"
 assert ask("alice", "frontend/new.ts", operation="create")["decision"] == "allow"
 assert ask("alice", "frontend", operation="delete")["decision"] == "block"  # not the whole scope folder
 
-# member_key mode: the host's id is used, the chosen name is ignored
-service.AGENT_FIELD = "member_key"
-assert ask("alice")["decision"] == "block"                               # no member_key: denied
-assert "unknown_agent" in rules(ask("alice", member_key="mk_unknown"))  # the engine lists every failed check
-service.AGENT_FIELD = "member_id"
+# Identical labels are authorized independently by the server key.
+assert ask("alice", member_key=None)["decision"] == "block"
+assert "unknown_agent" in rules(ask("alice", member_key=UNKNOWN_KEY))
+assert ask("alice", member_key=KEYS["bob"])["decision"] == "block"
+assert ask("alice", "backend/api.ts", member_key=KEYS["bob"])["decision"] == "allow"
+assert ask("any label", member_key=KEYS["alice"])["decision"] == "allow"
 
 # stable version; engine dies: fail closed, then restarts on the next request
 assert ask()["policy_version"] == ask()["policy_version"] == service.POLICY_VERSION

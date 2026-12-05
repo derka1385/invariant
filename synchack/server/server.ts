@@ -12,7 +12,7 @@ import type { AddressInfo } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { HASH_RE, MAX_FILE, lanAddresses, type Member, type ServerMsg, type WorkspaceRequest, type WorkspaceRequestKind, type WorkspaceTracking } from '../shared/protocol.ts'
 import { Store, WORKSPACE_REQUEST_LIMIT, randomId, type Device } from './store.ts'
-import { Gate, type Decide } from './gate.ts'
+import { Gate, type Decide, type DeletionGuard } from './gate.ts'
 
 class HttpError extends Error {
   status: number
@@ -63,8 +63,9 @@ export interface ServerOptions {
   memberLimits?: { ops: number; connects: number; windowMs: number }
   /** INVARIANT: how long a review can still be approved. */
   approvalTtl?: number
+  deletionGuard?: DeletionGuard
   /** INVARIANT: health and member scopes of the security service, for display. */
-  probe?: () => Promise<unknown>
+  probe?: () => Promise<{ health: Record<string, unknown> | null; scopes: unknown; scopeStatus?: number | null }>
   /** INVARIANT: when set, every change needs this service's "allow" before anyone else gets it. */
   decide?: Decide
   org?: string
@@ -97,10 +98,10 @@ function workspaceRequestKind(method: string | undefined, route: string): Worksp
   }
 }
 
-export async function startServer({ port = 8787, host, serveInstaller = true, dataDir = 'data', localCreateOnly = false, rateLimit = { max: 20, windowMs: 10 * 60_000 }, quota, log = () => {}, tls, inbox, offers, memberLimits = { ops: 50_000, connects: 60, windowMs: 10 * 60_000 }, decide, org, approvalTtl, probe }: ServerOptions = {}): Promise<Server> {
+export async function startServer({ port = 8787, host, serveInstaller = true, dataDir = 'data', localCreateOnly = false, rateLimit = { max: 20, windowMs: 10 * 60_000 }, quota, log = () => {}, tls, inbox, offers, memberLimits = { ops: 50_000, connects: 60, windowMs: 10 * 60_000 }, decide, org, approvalTtl, deletionGuard, probe }: ServerOptions = {}): Promise<Server> {
   const pin = tls && createHash('sha256').update(new X509Certificate(tls.cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64')
   const store = new Store(dataDir, { quota })
-  const gate = decide && new Gate(store, decide, org, approvalTtl)
+  const gate = decide && new Gate(store, decide, org, approvalTtl, deletionGuard)
   rmSync(join(dataDir, 'blobs', 'tmp'), { recursive: true, force: true }) // uploads cut off by a restart
   let uploads = 0
   const uploadsBy = new Map<string, number>() // device -> uploads in flight
@@ -311,7 +312,21 @@ export async function startServer({ port = 8787, host, serveInstaller = true, da
       return reply(res, 200, r)
     }
     // Security Center: the overview for members, the actions for the admin only (checked in the gate)
-    if (rest === '/security' && req.method === 'GET' && gate) return reply(res, 200, { ...gate.overview(me), service: probe ? await probe() : null })
+    if (rest === '/security' && req.method === 'GET' && gate) {
+      const service = probe ? await probe() : null
+      if (service?.health?.agent_field === 'member_key' && service.scopes && typeof service.scopes === 'object') {
+        // Scope labels in the Security Center are derived from current host members.
+        const scopes = service.scopes as Record<string, unknown>
+        return reply(res, 200, {
+          ...gate.overview(me),
+          service: { ...service, scopes: Object.fromEntries(store.members(project).flatMap(member => {
+            const key = store.memberKey(project, member.device)
+            return key && Array.isArray(scopes[key]) ? [[member.name, scopes[key]]] : []
+          })) },
+        })
+      }
+      return reply(res, 200, { ...gate.overview(me), service })
+    }
     const act = rest.match(/^\/security\/(approve|reject|suspend)$/)?.[1]
     if (act && req.method === 'POST' && gate) {
       const b = await json(req)

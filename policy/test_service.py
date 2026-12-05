@@ -12,6 +12,13 @@ import service
 
 client = TestClient(service.app)
 calls = []
+KEYS = {
+    "admin": "mk_DemoAdmin0000000",
+    "alice": "mk_DemoAlice0000000",
+    "bob": "mk_DemoBob000000000",
+    "carol": "mk_DemoCarol0000000",
+}
+UNKNOWN_KEY = "mk_DemoUnknown00000"
 
 
 def fake(verdict):
@@ -25,6 +32,7 @@ def fake(verdict):
 
 def ask(member="alice", path="frontend/app.ts", **extra):
     body = {"event_id": str(uuid.uuid4()), "org_id": "demo-org", "workspace_id": "demo-repo", "member_id": member,
+            "member_key": KEYS.get(member.lower(), UNKNOWN_KEY),
             "operation": "modify", "path": path, "path_key": path.lower(), "base_version": "v1",
             "content_sha256": "a" * 64, "diff": "+x", "context": {"source": "sync"}, **extra}
     r = client.post("/v1/decisions", json=body)
@@ -55,10 +63,11 @@ assert ask("alice", "frontend/package.json")["decision"] == "review"
 assert ask("alice", "frontend/../backend/x")["decision"] == "block"
 assert calls == [], calls
 
-# member names are folded like the host's: case, width, spacing
+# Display names do not affect authorization.
 service.assess = fake("safe")
 assert ask("ALICE")["decision"] == "allow"
-assert ask("ａｌｉｃｅ")["decision"] == "allow"
+assert ask("ａｌｉｃｅ", member_key=KEYS["alice"])["decision"] == "allow"
+assert ask("alice", member_key=UNKNOWN_KEY)["decision"] == "block"
 
 # path_key must be the folded path; a disagreement is refused
 out = ask("alice", "frontend/app.ts", path_key="frontend/other.ts")
@@ -94,6 +103,7 @@ service.TOKEN = None
 
 # agentdog-only benchmark mode: says so in every answer, and the detector still decides
 service.POLICY_OFF = True
+service.POLICY_FINGERPRINT = service.policy_fingerprint()
 service.assess = fake("risky")
 out = ask(member="mallory")
 assert (out["decision"], out["decided_by"], out["policy"]["rule_ids"]) == ("review", "agentdog", ["policy.off (agentdog-only benchmark)"]), out

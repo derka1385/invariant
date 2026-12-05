@@ -37,6 +37,7 @@ if (import.meta.main) {
   createServer((req, res) => {
     const send = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     if (req.url === '/healthz') return send(200, { ok: true, ready: true, mock: true })
+    if (req.url === '/v1/policy-version') return send(200, { policy_version: 'mock-1' })
     if (req.url === '/v1/scopes') return send(200, SCOPES)
     if (req.method !== 'POST' || req.url !== '/v1/decisions') return send(404, { error: 'not found' })
     const chunks: Buffer[] = []

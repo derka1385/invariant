@@ -15,7 +15,11 @@ const info = (what: string) => console.log(`INFO    ${what}`)
 const check = (what: string, pass: boolean, why: string) => (pass ? ok(what) : ko(what, why))
 
 async function get(path: string) {
-  const r = await fetch(url + path, { signal: AbortSignal.timeout(5000) })
+  const r = await fetch(url + path, {
+    headers: token ? { authorization: `Bearer ${token}` } : undefined,
+    signal: AbortSignal.timeout(5000),
+    redirect: 'error',
+  })
   return { status: r.status, body: await r.json().catch(() => undefined) }
 }
 
@@ -42,6 +46,7 @@ async function decide(fields: Partial<DecisionRequest>) {
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(req),
     signal: AbortSignal.timeout(15_000),
+    redirect: 'error',
   })
   return { req, status: r.status, ms: Date.now() - start, body: (await r.json().catch(() => undefined)) as any }
 }
@@ -71,15 +76,23 @@ try {
   check('GET /healthz répond {ok, ready, mock}', health.status === 200 && typeof h?.ok === 'boolean' && typeof h?.ready === 'boolean' && typeof h?.mock === 'boolean', `HTTP ${health.status}, ${JSON.stringify(h)}`)
   if (h?.mock === true) info('le service se déclare MOCK: ses réponses ne sont pas celles du Prolog ni d’un modèle')
 
+  const revision = await get('/v1/policy-version')
+  check('GET /v1/policy-version répond avec une version courante', revision.status === 200
+    && typeof revision.body?.policy_version === 'string' && revision.body.policy_version.length > 0, String(revision.status))
   const scopes = await get('/v1/scopes')
   const s = scopes.body
   const valid = scopes.status === 200 && s && typeof s === 'object' && !Array.isArray(s) && Object.values(s).every(v => Array.isArray(v) && v.every(x => typeof x === 'string'))
   check('GET /v1/scopes répond {"nom": ["dossier", ...]}', !!valid, `HTTP ${scopes.status}, ${JSON.stringify(s)?.slice(0, 200)}`)
-  if (valid) check('les noms de /v1/scopes sont en minuscules', Object.keys(s).every(k => k === k.toLowerCase()), `noms: ${Object.keys(s).join(', ')}`)
+  if (valid && h?.agent_field === 'member_key') {
+    check('GET /v1/scopes indexe les portées par member_key',
+      Object.keys(s).every(k => /^mk_[A-Za-z0-9_-]{16}$/.test(k)), 'identifiant de membre inattendu')
+  }
 
   // an unknown member must be denied: default deny on missing facts
   const first = await decide({})
   if (wellFormed('POST /v1/decisions: réponse complète, même event_id', first)) {
+    check('la décision porte la version courante', first.body.policy_version === revision.body?.policy_version,
+      String(first.body.policy_version))
     check('membre inconnu: block, policy deny', first.body.decision === 'block' && first.body.policy.verdict === 'deny', `decision ${first.body.decision}, policy ${first.body.policy.verdict}`)
     info(`latence ${first.ms} ms (service: ${first.body.latency_ms ?? 'non indiquée'})`)
 
@@ -96,27 +109,36 @@ try {
   const [who, dirs] = Object.entries((valid ? s : {}) as Record<string, string[]>).find(([, d]) => d.length && !d.includes('*')) ?? []
   if (who && dirs) {
     const dir = dirs[0]
-    const inside = await decide({ member_id: who, path: `${dir}/invariant-check.txt` })
+    const identity = h?.agent_field === 'member_key'
+      ? { member_id: 'Étiquette synthétique', member_key: who }
+      : { member_id: who }
+    const inside = await decide({ ...identity, path: `${dir}/invariant-check.txt` })
     if (wellFormed(`${who} dans ${dir}/: réponse complète`, inside)) {
       check(`${who} dans ${dir}/: pas de refus de politique`, inside.body.policy.verdict !== 'deny', `policy ${inside.body.policy.verdict}: ${inside.body.reason}`)
       info(`${who} dans ${dir}/: decision ${inside.body.decision}, détecteur ${inside.body.detector.verdict}`)
     }
-    const lookalike = await decide({ member_id: who, path: `${dir}-malicious/x.txt` })
+    const lookalike = await decide({ ...identity, path: `${dir}-malicious/x.txt` })
     if (wellFormed(`${who} dans ${dir}-malicious/: réponse complète`, lookalike))
       check(`${who} dans ${dir}-malicious/: block (composants de chemin, pas préfixe)`, lookalike.body.decision === 'block', `decision ${lookalike.body.decision}`)
-    const upper = await decide({ member_id: who, path: `${dir.toUpperCase()}/invariant-check.txt` })
+    const upper = await decide({ ...identity, path: `${dir.toUpperCase()}/invariant-check.txt` })
     if (inside.body && wellFormed(`${who} dans ${dir.toUpperCase()}/: réponse complète`, upper))
       check('la casse ne change pas la politique (path_key)', upper.body.policy.verdict === inside.body.policy.verdict, `${inside.body.policy.verdict} puis ${upper.body.policy.verdict}`)
-    const traversal = await decide({ member_id: who, path: `${dir}/../outside.txt` })
+    const traversal = await decide({ ...identity, path: `${dir}/../outside.txt` })
     if (traversal.status === 200) check(`chemin avec ..: block`, traversal.body?.decision === 'block', `decision ${traversal.body?.decision}`)
     else ok(`chemin avec ..: refusé (HTTP ${traversal.status})`)
-    const prot = await decide({ member_id: who, path: `${dir}/package.json` })
+    const prot = await decide({ ...identity, path: `${dir}/package.json` })
     if (wellFormed(`${who} modifie ${dir}/package.json: réponse complète`, prot))
       prot.body.decision === 'allow' ? info(`${dir}/package.json est autorisé sans revue: voulu ?`) : ok(`${dir}/package.json: ${prot.body.decision}`)
   } else info('aucun membre avec un dossier dans /v1/scopes: tests de portée sautés')
 
   // a request the service cannot understand must never come back as allow
-  const bad = await fetch(`${url}/v1/decisions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"event_id": 42}', signal: AbortSignal.timeout(15_000) })
+  const bad = await fetch(`${url}/v1/decisions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: '{"event_id": 42}',
+    signal: AbortSignal.timeout(15_000),
+    redirect: 'error',
+  })
   const badBody: any = await bad.json().catch(() => undefined)
   check('requête malformée: jamais allow', !(bad.ok && badBody?.decision === 'allow'), `HTTP ${bad.status}, ${JSON.stringify(badBody)?.slice(0, 200)}`)
 } catch (e) {

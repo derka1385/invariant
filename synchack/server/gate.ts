@@ -27,7 +27,15 @@ export interface DecisionRequest {
 }
 
 /** Asks the security service. Its answer is untrusted until `read` has checked it. */
-export type Decide = (req: DecisionRequest) => Promise<unknown>
+export type Decide = ((req: DecisionRequest) => Promise<unknown>) & {
+  /** External services must supply a freshness check. In-process policies are fixed. */
+  currentPolicyVersion?: () => Promise<string>
+}
+
+interface Authorization {
+  key: string
+  stopRevision: number
+}
 
 export type Verdict = 'allow' | 'review' | 'block'
 interface Judged {
@@ -35,9 +43,14 @@ interface Judged {
   reason: string
   event: string
   response: unknown
+  authorization?: Authorization
   group?: string
 }
 type Change = Pick<Write, 'path' | 'version' | 'from' | 'to'>
+export interface DeletionGuard {
+  limit: number
+  windowMs: number
+}
 export interface Pending extends Change {
   event: string
   group: string | null
@@ -76,8 +89,9 @@ const RENAME_MEMORY = 10 * 60_000
 const SEVERITY: Record<Verdict, number> = { allow: 0, review: 1, block: 2 }
 
 export function httpDecide(url: string, { timeoutMs = 15_000, token = '' } = {}): Decide {
-  return async req => {
-    const res = await fetch(`${url.replace(/\/+$/, '')}/v1/decisions`, {
+  const origin = url.replace(/\/+$/, '')
+  const decide: Decide = async req => {
+    const res = await fetch(`${origin}/v1/decisions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(req),
@@ -87,23 +101,52 @@ export function httpDecide(url: string, { timeoutMs = 15_000, token = '' } = {})
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return res.json()
   }
+  decide.currentPolicyVersion = async () => {
+    const res = await fetch(`${origin}/v1/policy-version`, {
+      headers: token ? { authorization: `Bearer ${token}` } : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: 'error',
+      cache: 'no-store',
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const body = await res.json()
+    if (!isPolicyVersion(body?.policy_version)) throw new Error('malformed policy version')
+    return body.policy_version
+  }
+  return decide
 }
 
 /** What the service says about itself; null where it does not answer. Display only. */
-export function httpProbe(url: string) {
+export function httpProbe(url: string, { token = '' } = {}) {
   const get = (path: string) =>
-    fetch(`${url.replace(/\/+$/, '')}${path}`, { signal: AbortSignal.timeout(1500), redirect: 'error' })
-      .then(r => (r.ok ? r.json() : null))
+    fetch(`${url.replace(/\/+$/, '')}${path}`, {
+      headers: token ? { authorization: `Bearer ${token}` } : undefined,
+      signal: AbortSignal.timeout(1500),
+      redirect: 'error',
+    })
+      .then(async r => ({ status: r.status, body: r.ok ? await r.json().catch(() => null) : null }))
       .catch(() => null)
   return async () => {
     const [health, scopes] = await Promise.all([get('/healthz'), get('/v1/scopes')])
-    return { health, scopes }
+    return { health: health?.body ?? null, scopes: scopes?.body ?? null, scopeStatus: scopes?.status ?? null }
   }
+}
+
+const isPolicyVersion = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0 && value.length <= 200
+
+function wellFormed(raw: any, event: string) {
+  return raw?.event_id === event
+    && ['allow', 'review', 'block'].includes(raw.decision)
+    && typeof raw.reason === 'string'
+    && ['allow', 'review', 'deny', 'error'].includes(raw.policy?.verdict)
+    && ['safe', 'risky', 'unknown', 'error', 'not_run'].includes(raw.detector?.verdict)
+    && isPolicyVersion(raw.policy_version)
 }
 
 /** The decision matrix is enforced here too: a sloppy "allow" from the service is not enough. */
 function read(raw: any, event: string): { verdict: Verdict; reason: string } {
-  if (!raw || raw.event_id !== event || !(raw.decision in SEVERITY)) return { verdict: 'block', reason: 'malformed answer from the security service' }
+  if (!wellFormed(raw, event)) return { verdict: 'block', reason: 'malformed answer from the security service' }
   const reason = String(raw.reason ?? '').slice(0, 500)
   if (raw.decision !== 'allow') return { verdict: raw.decision, reason }
   if (raw.policy?.verdict !== 'allow') return { verdict: 'block', reason: 'allow without a policy allow' }
@@ -117,8 +160,16 @@ export class Gate {
   private org: string
   private db: DatabaseSync
   private ttl: number
+  private deletions: DeletionGuard
 
-  constructor(store: Store, decide: Decide, org = 'demo-org', ttl = APPROVAL_TTL) {
+  constructor(store: Store, decide: Decide, org = 'demo-org', ttl = APPROVAL_TTL, deletions: DeletionGuard = {
+    limit: Number(process.env.INVARIANT_DELETE_LIMIT ?? 20),
+    windowMs: Number(process.env.INVARIANT_DELETE_WINDOW_MS ?? 60_000),
+  }) {
+    if (![deletions.limit, deletions.windowMs].every(n => Number.isSafeInteger(n) && n > 0)) {
+      throw new Error('The INVARIANT deletion limit and window must be positive integers')
+    }
+    this.deletions = deletions
     this.ttl = ttl
     this.store = store
     this.decide = decide
@@ -130,6 +181,7 @@ export class Gate {
     // append-only: what the admin did with a review. A change (its key) is answered once.
     this.db.exec('create table if not exists approvals (id integer primary key, project text not null, at integer not null, admin text not null, key text not null, action text not null, outcome text not null, event_id text not null)')
     this.db.exec('create table if not exists suspended (project text not null, device text not null, by text not null, at integer not null, primary key (project, device))')
+    this.db.exec('create index if not exists recent_deletions on versions (project, device, at) where hash is null')
     // each audit row carries sha256(previous row's chain + the row): an edited or removed row breaks the chain
     for (const table of Object.keys(AUDIT))
       if (!(this.db.prepare(`pragma table_info(${table})`).all() as { name: string }[]).some(c => c.name === 'chain')) this.db.exec(`alter table ${table} add column chain text`)
@@ -151,6 +203,24 @@ export class Gate {
         for (const [i, w] of todo) if (w) judged[i] = this.answered(me, w) ?? (await this.judge(me, w, 'sync'))
       }),
     )
+    const permits = judged.filter((j): j is Judged => j?.verdict === 'allow')
+    if (permits.length) {
+      try {
+        await this.checkPolicy(permits.map(j => policyVersionOf(j.response)))
+      } catch (e) {
+        for (const j of permits) {
+          j.verdict = 'block'
+          j.reason = (e as Error).message
+        }
+      }
+    }
+    if (planned.some((w, i) => w?.to === null && judged[i]?.verdict === 'allow')) {
+      let deletions = this.recentDeletions(me)
+      for (const [i, w] of planned.entries()) {
+        const decision = judged[i]
+        if (w?.to === null && decision?.verdict === 'allow' && ++deletions > this.deletions.limit) this.holdDeletion(decision)
+      }
+    }
     linkMoves(planned, judged)
     for (const [i, w] of planned.entries()) {
       const why = w && judged[i]?.verdict === 'allow' && this.heldHalf(me, w)
@@ -169,7 +239,7 @@ export class Gate {
       // Commit only exactly what was judged, by someone who is still a member.
       const r = this.store.applyOps(me, [op], now => {
         if (now && !(w && sameWrite(w, now))) throw new Busy('the file changed while it was being checked; retry')
-        if (now) this.mayWrite(me)
+        if (now) this.mayWrite(me, j?.authorization)
       })
       results.push(...r.results)
       events.push(...r.events)
@@ -196,22 +266,66 @@ export class Gate {
   async resolve(me: Device, id: string, pick: { choice?: 'A' | 'B'; hash?: Hash | null }) {
     const w = this.store.planResolve(me, id, pick)
     const j = await this.judge(me, w, 'conflict_resolution')
+    if (j.verdict === 'allow') {
+      try {
+        await this.checkPolicy([policyVersionOf(j.response)])
+      } catch (e) {
+        this.record(me, w, { ...j, verdict: 'block', reason: (e as Error).message }, 'held', 'conflict_resolution')
+        throw e
+      }
+      if (w.to === null && this.recentDeletions(me) >= this.deletions.limit) this.holdDeletion(j)
+    }
     if (j.verdict !== 'allow') {
       this.record(me, w, j, 'held', 'conflict_resolution')
       throw Object.assign(new Error(`INVARIANT ${j.verdict === 'review' ? 'held for review' : 'blocked'}: ${j.reason}`), { status: 403 })
     }
     const r = this.store.resolve(me, id, pick, now => {
       if (!sameWrite(w, now)) throw Object.assign(new Error('the file changed while it was being checked; retry'), { status: 409 })
-      this.mayWrite(me)
+      this.mayWrite(me, j.authorization)
     })
     this.record(me, w, j, 'ok', 'conflict_resolution')
     return r
   }
 
-  /** Throws unless `who` is a member whose writes are not stopped. Called inside the commit. */
-  private mayWrite(who: { project: string; device: string }) {
-    if (!this.store.members(who.project).some(m => m.device === who.device)) throw fail(403, 'no longer a member of this project')
+  private async checkPolicy(versions: (string | undefined)[]) {
+    const [expected] = versions
+    if (!expected || versions.some(version => version !== expected)) {
+      throw fail(409, 'the policy changed during authorization; retry')
+    }
+    if (!this.decide.currentPolicyVersion) return
+    let current
+    try {
+      current = await this.decide.currentPolicyVersion()
+    } catch {
+      throw fail(503, 'could not verify the current policy version; retry')
+    }
+    if (current !== expected) throw fail(409, 'the policy changed during authorization; retry')
+  }
+
+  /** Count committed deletes, which include prior human approvals and survive restarts. */
+  private recentDeletions(me: Device) {
+    const row = this.db.prepare('select count(*) as count from versions where project = ? and device = ? and at > ? and hash is null')
+      .get(me.project, me.device, Date.now() - this.deletions.windowMs)
+    return Number(row!.count)
+  }
+
+  private holdDeletion(decision: Judged) {
+    decision.verdict = 'review'
+    decision.reason = 'recent deletion limit reached; human review required'
+  }
+
+  /** Checked inside the publication transaction as well as before evaluation. */
+  private mayWrite(who: { project: string; device: string }, original?: Authorization): Authorization {
+    const key = this.store.memberKey(who.project, who.device)
+    if (!key) throw fail(403, 'no longer a member of this project')
     if (this.stopped(who.project, who.device)) throw fail(403, 'INVARIANT blocked: write access is stopped')
+    const row = this.db.prepare(`select coalesce(max(id), 0) as revision from approvals
+      where project = ? and key in (?, ?) and action in ('stop', 'restore')`).get(who.project, who.device, EVERYONE)
+    const stopRevision = Number(row!.revision)
+    if (original && (original.key !== key || original.stopRevision !== stopRevision)) {
+      throw fail(409, 'INVARIANT blocked: write authorization changed; send the change again')
+    }
+    return { key, stopRevision }
   }
 
   private stopped(project: string, device: string) {
@@ -284,32 +398,43 @@ export class Gate {
     const items = this.reviewOf(me, event)
     const consume = (outcome: string) => items.forEach(p => this.logApproval(me, keyOf(p.device, p), 'approve', outcome, p.event))
     if (!items.every(p => p.approvable)) throw fail(409, 'this change conflicts with another one and cannot be approved; resolve the conflict instead')
-    for (const p of items) {
+    const versions: string[] = []
+    const authors = items.map(p => {
       const author = { project: me.project, device: p.device, name: p.member, deviceName: '' }
-      this.mayWrite(author)
-      const fresh: any = await this.ask(author, p, p.diff, 'sync').catch(() => null)
+      const original = p.response?.host_authorization as Authorization | undefined
+      if (!original) throw fail(409, 'the review predates the authorization check; send the change again')
+      return { p, author, authorization: this.mayWrite(author, original) }
+    })
+    for (const { p, author, authorization } of authors) {
+      const fresh = await this.ask(author, p, p.diff, 'sync', authorization.key).catch(() => null)
       // no answer is not a refusal: the review stays pending and can be tried again
-      if (!fresh || fresh.answer?.event_id !== fresh.event) throw fail(503, 'the security service did not answer; nothing was published')
-      const now = fresh.answer
-      if (!['allow', 'review'].includes(now.decision) || !['allow', 'review'].includes(now.policy?.verdict)) {
+      if (!fresh || !wellFormed(fresh.answer, fresh.event)) throw fail(503, 'the security service did not answer; nothing was published')
+      const now = fresh.answer as any
+      if (!['allow', 'review'].includes(now.decision) || !['allow', 'review'].includes(now.policy.verdict)
+          || (now.decision === 'allow' && read(now, fresh.event).verdict !== 'allow')) {
+        this.reviewOf(me, event)
         consume('denied')
         throw fail(403, `the policy now denies this change: ${String(now.reason ?? '').slice(0, 200)}`)
       }
       if (now.policy_version !== p.response?.policy_version) {
+        this.reviewOf(me, event)
         consume('policy changed')
         throw fail(409, 'the policy changed since the review; the author has to send the change again')
       }
+      versions.push(now.policy_version)
     }
+    await this.checkPolicy(versions)
     // from here on nothing awaits: checks and commit happen in one go
     this.reviewOf(me, event) // answered by someone else while we were asking?
     let heads
     try {
-      heads = this.store.publish(me.project, items, () => items.forEach(p => this.mayWrite({ project: me.project, device: p.device })))
+      heads = this.store.publish(me.project, items,
+        () => authors.forEach(({ author, authorization }) => this.mayWrite(author, authorization)),
+        () => consume('published'))
     } catch (e) {
       consume('stale')
       throw e
     }
-    consume('published')
     return heads.map(head => ({ type: 'change', head }))
   }
 
@@ -362,14 +487,14 @@ export class Gate {
     return purged
   }
 
-  private async ask(me: Device, w: Change, diff: string | null, source: 'sync' | 'conflict_resolution') {
+  private async ask(me: Device, w: Change, diff: string | null, source: 'sync' | 'conflict_resolution', key: string) {
     const event = randomUUID()
     const answer = await this.decide({
       event_id: event,
       org_id: this.org,
       workspace_id: this.store.projectName(me.project),
       member_id: me.name,
-      member_key: this.store.memberKey(me.project, me.device),
+      member_key: key,
       operation: w.to === null ? 'delete' : w.from === null ? 'create' : 'modify',
       path: w.path,
       path_key: w.path.normalize('NFC').toLowerCase(),
@@ -382,19 +507,21 @@ export class Gate {
   }
 
   private async judge(me: Device, w: Write, source: 'sync' | 'conflict_resolution'): Promise<Judged> {
-    const done = (verdict: Verdict, reason: string, response: unknown = null, event: string = randomUUID()): Judged => ({ verdict, reason, event, response })
+    const done = (verdict: Verdict, reason: string, response: unknown = null, event: string = randomUUID(), authorization?: Authorization): Judged =>
+      ({ verdict, reason, event, response, authorization })
     try {
-      if (this.stopped(me.project, me.device)) return done('block', 'write access is stopped')
+      const authorization = this.mayWrite(me)
       // secrets are never sent to a detector, and never shared
       if (secret(w.path)) return done('block', 'secret files are never shared')
       const diff = this.diff(me.project, w.from, w.to)
-      const { event, answer } = await this.ask(me, w, diff, source)
+      const { event, answer } = await this.ask(me, w, diff, source, authorization.key)
       const { verdict, reason } = read(answer, event)
       // content nobody can inspect never publishes by itself
-      if (verdict === 'allow' && diff === null) return done('review', 'binary or oversized content needs a human', answer, event)
-      return done(verdict, reason, answer, event)
+      if (verdict === 'allow' && diff === null) return done('review', 'binary or oversized content needs a human', answer, event, authorization)
+      return done(verdict, reason, answer, event, authorization)
     } catch (e) {
-      return done('block', `security service unavailable (${(e as Error).message.slice(0, 200)})`)
+      const error = e as Error & { status?: number }
+      return done('block', error.status ? error.message : `security service unavailable (${error.message.slice(0, 200)})`)
     }
   }
 
@@ -421,7 +548,10 @@ export class Gate {
     const key = keyOf(me.device, w)
     // a retried half of a rename stays tied to its other half
     const grp = j.group ?? (this.db.prepare('select grp from decisions where project = ? and key = ? and grp is not null limit 1').get(me.project, key) as { grp: string } | undefined)?.grp ?? null
-    this.append('decisions', [me.project, Date.now(), me.device, me.name, w.path, w.version, w.from, w.to, j.event, j.verdict, j.reason, JSON.stringify(j.response), outcome, key, grp, source === 'sync' && !w.held ? 1 : 0])
+    const response = j.authorization && j.response && typeof j.response === 'object'
+      ? { ...j.response, host_authorization: j.authorization }
+      : j.response
+    this.append('decisions', [me.project, Date.now(), me.device, me.name, w.path, w.version, w.from, w.to, j.event, j.verdict, j.reason, JSON.stringify(response), outcome, key, grp, source === 'sync' && !w.held ? 1 : 0])
   }
 }
 
@@ -460,6 +590,9 @@ export function verifyAudit(db: DatabaseSync) {
   }
   return out
 }
+
+const policyVersionOf = (answer: unknown) =>
+  (answer as { policy_version?: string } | null)?.policy_version
 
 const fail = (status: number, message: string) => Object.assign(new Error(message), { status })
 const keyOf = (device: string, w: Change) => JSON.stringify([device, w.path, w.version, w.from, w.to])

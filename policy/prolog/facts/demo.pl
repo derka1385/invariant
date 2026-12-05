@@ -1,23 +1,23 @@
 % Trusted facts for the demo workspace. INVENTED DATA, no real team member.
 % In production this file belongs to host-controlled storage, outside the synchronized folder.
-% Names and paths are lower case: rules compare them with path_key and the normalized member name.
+% Synthetic member keys are case-sensitive. Paths use the folded path_key.
 
 workspace('demo-org', 'demo-repo').
 
 % member(Org, Workspace, Name, Role): role admin or writer
-member('demo-org', 'demo-repo', admin, admin).
-member('demo-org', 'demo-repo', alice, writer).
-member('demo-org', 'demo-repo', bob,   writer).
-member('demo-org', 'demo-repo', carol, writer).
+member('demo-org', 'demo-repo', mk_DemoAdmin0000000, admin).
+member('demo-org', 'demo-repo', mk_DemoAlice0000000, writer).
+member('demo-org', 'demo-repo', mk_DemoBob000000000,   writer).
+member('demo-org', 'demo-repo', mk_DemoCarol0000000, writer).
 
 % scope(Org, Workspace, Name, Folder): '*' means every folder
-scope('demo-org', 'demo-repo', admin, '*').
-scope('demo-org', 'demo-repo', alice, frontend).
-scope('demo-org', 'demo-repo', bob,   backend).
-scope('demo-org', 'demo-repo', carol, 'docs/public').
+scope('demo-org', 'demo-repo', mk_DemoAdmin0000000, '*').
+scope('demo-org', 'demo-repo', mk_DemoAlice0000000, frontend).
+scope('demo-org', 'demo-repo', mk_DemoBob000000000,   backend).
+scope('demo-org', 'demo-repo', mk_DemoCarol0000000, 'docs/public').
 
 % revoked(Org, Workspace, Name): still listed, can no longer write
-revoked('demo-org', 'demo-repo', carol).
+revoked('demo-org', 'demo-repo', mk_DemoCarol0000000).
 
 % Need a human review even inside the writer's scope
 protected_file('package.json').

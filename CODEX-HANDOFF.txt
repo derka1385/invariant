@@ -1,0 +1,46 @@
+INVARIANT - handoff for Codex (5 Dec 2026, ~10:40, from Claude)
+=================================================================
+
+State of main (pushed up to 41dd12b; the commits below are local until pushed)
+- 0e3708f  your macOS view work as found at 10:29, committed as-is (not changed by Claude)
+- next     Claude: macOS motion pass (see below)
+
+1. LANDING (done, landing/)
+   - Multi-page static site: index, product, how-it-works, research, download.
+     English at root, French in fr/, Swedish in sv/. en.html / sv.html redirect.
+   - Source of truth: build-site.mjs + site-copy.mjs + site-pages.mjs. Never edit the .html.
+     Rebuild: cd landing && node build-site.mjs && node build-identity.mjs
+   - Motion lives in invariant.css (bottom block "multi-page site") and invariant.js
+     (modules guarded per page). Benchmark numbers come from evaluation/summary.csv.
+
+2. macOS APP (macos/Sources/InvariantMac)
+   Done by Claude:
+   - InvariantMacApp.swift: MenuBarExtra with the split parallelogram (Brand.menuBarMark,
+     template NSImage). Menu: Espaces de travail / Journal de sécurité / Quitter.
+   - Motion.swift (new): MarkHalf shape, AnimatedMark (draws then parts), .reveal(order)
+     staggered appear, HoverRow button style. All respect Reduce Motion.
+   - WorkspaceView: sliding tab indicator (matchedGeometryEffect), tab content fades in,
+     animated mark in the welcome hero, richer empty state, hover rows.
+   - WorkspaceOverview: staggered reveal, trace caption transitions on member change.
+   - ManagerTopology: a RoutePulse runs the route each time a member is picked.
+   NOT touched: Host.swift, DecisionEvent.swift, NativeEngine.swift.
+
+   Next steps, by impact (yours to pick up):
+   a. Transferts tab (WorkspaceTransitView): still flat. Give rows icons + status badges,
+      animate new log lines in (.transition(.move(edge: .top).combined(with: .opacity))).
+   b. Fichiers et accès (AccessView): plain list. Add file-type icons, protected-file lock
+      badge, hover with HoverRow.
+   c. Journal réseau (ManagerView): apply .reveal() to the activity rows and the decision detail.
+   d. Light mode check: everything was verified in dark mode only.
+   e. UI language: app is French only; the site defaults to English now.
+
+3. HOW TO SEE IT
+   cd macos && ./build-app.sh
+   cd ../synchack && INVARIANT_DEMO=/tmp/x/invariant-demo scripts/demo.sh start
+   open --env INVARIANT_CONNECTION=/tmp/x/invariant-demo/connection.json ../macos/dist/INVARIANT.app
+   then "Explorer le suivi" for the sample manager view. Stop: scripts/demo.sh stop
+
+4. RULES
+   - No real team data to any outside service. Never print SyncHack tokens or invite codes.
+   - Mock results labelled MOCK, no invented numbers.
+   - Policy engine: Bhavik's (invariant-policy/) is the default behind policy/service.py.

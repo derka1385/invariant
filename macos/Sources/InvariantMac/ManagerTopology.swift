@@ -34,6 +34,11 @@ struct ManagerTopology: View {
                     RoutePulse(links: links, color: trace?.color ?? Brand.accent)
                         .id(animatedRequest).accessibilityHidden(true).allowsHitTesting(false)
                 }
+                // A signal runs the route each time a member is picked, like the landing's map.
+                if !reduceMotion, let selectedMember, animatedRequest == nil, !links.isEmpty {
+                    RoutePulse(links: links, color: trace?.color ?? Brand.accent)
+                        .id("member-\(selectedMember)").accessibilityHidden(true).allowsHitTesting(false)
+                }
 
                 sectionTitle("Membres", in: map.members)
                 sectionTitle("SyncHack", in: map.host)

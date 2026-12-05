@@ -17,6 +17,8 @@ struct WorkspaceView: View {
     @State private var showsIT = false
     @State private var inviteMessage: String?
     @State private var copyingInvite = false
+    @Namespace private var tabs
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -113,11 +115,13 @@ struct WorkspaceView: View {
                 Text("Tes espaces de travail")
                     .font(.system(size: 38, weight: .medium)).tracking(-1.1)
                     .accessibilityAddTraits(.isHeader)
+                    .reveal(0)
                 Text("Crée un espace sécurisé pour ton équipe ou rejoins le sien avec une invitation.")
                     .font(.body)
                     .foregroundStyle(Brand.paper.opacity(0.9))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 350, alignment: .leading)
+                    .reveal(1)
                 HStack(spacing: 12) {
                     Button("Rejoindre un espace") { setup = .join }
                         .buttonStyle(.borderedProminent)
@@ -129,6 +133,7 @@ struct WorkspaceView: View {
                 }
                 .controlSize(.large)
                 .padding(.top, 5)
+                .reveal(2)
             }
             .foregroundStyle(Brand.paper)
             .padding(32)
@@ -151,6 +156,13 @@ struct WorkspaceView: View {
                     }
                 }
             }
+            .overlay(alignment: .trailing) {
+                AnimatedMark(lineWidth: 2.4)
+                    .foregroundStyle(Brand.paper.opacity(0.92))
+                    .frame(width: 112)
+                    .padding(.trailing, 44)
+                    .shadow(color: Brand.accent.opacity(0.7), radius: 18)
+            }
             .clipShape(RoundedRectangle(cornerRadius: 16))
 
             if let error = model.error { notice(error, icon: "exclamationmark.triangle") }
@@ -167,12 +179,27 @@ struct WorkspaceView: View {
                     .help("Ouvre la démonstration manager avec des données d’exemple")
                 }
                 if model.spaces.isEmpty {
-                    Text("Les espaces que tu crées ou rejoins apparaissent ici.")
-                        .font(.callout).foregroundStyle(Brand.muted)
-                        .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
-                        .padding(.horizontal, 18)
-                        .background(Brand.surface, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.rule) }
+                    HStack(spacing: 18) {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.system(size: 22, weight: .light))
+                            .foregroundStyle(Brand.accent)
+                            .frame(width: 46, height: 46)
+                            .background(Brand.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Aucun espace pour l’instant").fontWeight(.medium)
+                            Text("Les espaces que tu crées ou rejoins apparaissent ici. Chaque modification y passe par le contrôle avant d’atteindre l’équipe.")
+                                .font(.callout).foregroundStyle(Brand.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 12)
+                        Button("Créer un espace") { setup = .create }.buttonStyle(.bordered)
+                    }
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Brand.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.rule, style: StrokeStyle(lineWidth: 1, dash: [4, 4])) }
+                    .reveal(4)
                 } else {
                     VStack(spacing: 0) {
                         ForEach(model.spaces) { space in
@@ -193,14 +220,17 @@ struct WorkspaceView: View {
                                 .padding(15)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(HoverRow())
                             if space.id != model.spaces.last?.id { Divider() }
                         }
                     }
                     .background(Brand.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.rule) }
+                    .reveal(4)
                 }
             }
+            .reveal(3)
         }
     }
 
@@ -225,6 +255,7 @@ struct WorkspaceView: View {
                         .font(.callout).foregroundStyle(Brand.muted)
                 }
             }
+            .reveal(0)
 
             HStack(spacing: 4) {
                 navigation(.overview)
@@ -279,8 +310,11 @@ struct WorkspaceView: View {
                     AccessView(model: model, space: space)
                 }
             }
+            .id(section)
+            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .identity))
             .padding(.top, 4)
         }
+        .animation(.smooth(duration: 0.35), value: section)
         .onChange(of: model.details?.manager) { _, isManager in
             if isManager == false && section == .activity { section = .overview }
         }
@@ -289,7 +323,7 @@ struct WorkspaceView: View {
     private func navigation(_ item: Section) -> some View {
         let active = section == item
         return Button {
-            section = item
+            withAnimation(reduceMotion ? .none : .spring(duration: 0.4, bounce: 0.18)) { section = item }
         } label: {
             Text(item.rawValue)
                 .font(.system(size: 13, weight: active ? .semibold : .medium))
@@ -297,10 +331,13 @@ struct WorkspaceView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
                 .contentShape(Rectangle())
-                .background(active ? Brand.accent.opacity(0.08) : .clear,
-                            in: UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6))
-                .overlay(alignment: .bottom) {
-                    if active { Rectangle().fill(Brand.accent).frame(height: 2) }
+                .background {
+                    if active {
+                        UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6)
+                            .fill(Brand.accent.opacity(0.08))
+                            .overlay(alignment: .bottom) { Rectangle().fill(Brand.accent).frame(height: 2) }
+                            .matchedGeometryEffect(id: "tab", in: tabs)
+                    }
                 }
         }
         .buttonStyle(.plain)

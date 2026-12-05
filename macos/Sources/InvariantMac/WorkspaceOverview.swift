@@ -38,6 +38,7 @@ struct WorkspaceOverview: View {
                 Button("Voir mes transferts", systemImage: "arrow.left.arrow.right", action: showTransfers)
                     .buttonStyle(.bordered)
             }
+            .reveal(1)
 
             VStack(spacing: 0) {
                 HStack(alignment: .center, spacing: 18) {
@@ -77,6 +78,9 @@ struct WorkspaceOverview: View {
                         }
                     }
                     .accessibilityElement(children: .combine)
+                    .id(trace?.label ?? memberID ?? "space")
+                    .transition(.opacity.combined(with: .offset(x: 6)))
+                    .animation(.smooth(duration: 0.3), value: memberID)
                     Spacer()
                     if pageCount > 1 {
                         Button("Appareils précédents", systemImage: "chevron.left") {
@@ -107,6 +111,7 @@ struct WorkspaceOverview: View {
             .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16))
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Brand.rule).allowsHitTesting(false) }
+            .reveal(2)
 
             if let event = details.events.first(where: { $0.detectorAsked }),
                details.detectorLocation == "local" || details.detectorLocation == "external" || isDemo {

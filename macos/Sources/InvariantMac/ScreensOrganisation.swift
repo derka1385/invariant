@@ -12,9 +12,7 @@ struct OverviewScreen: View {
             Screen {
                 PageHeader(
                     title: tr("Security Overview", "Vue de sécurité", "Säkerhetsöversikt"),
-                    subtitle: tr("What needs a signature now, and whether the gate is enforcing policy for \(space.name).",
-                                 "Ce qui attend une signature, et si le contrôle applique la politique pour \(space.name).",
-                                 "Vad som väntar på signatur och om grinden tillämpar policyn för \(space.name)."),
+                    subtitle: Destination.overview.guide,
                     scope: .workspace(space.name)
                 ) {
                     if shell.workspace.demo {
@@ -50,10 +48,7 @@ struct OverviewScreen: View {
                 RegisterLoading(lines: 5)
             }
         } else {
-            NeedsWorkspace(shell: shell, destination: .overview,
-                           purpose: tr("Held changes, gate state and the latest decisions for one workspace.",
-                                       "Modifications retenues, état du contrôle et dernières décisions d’un espace.",
-                                       "Kvarhållna ändringar, grindens status och de senaste besluten för en arbetsyta."))
+            NeedsWorkspace(shell: shell, destination: .overview)
         }
     }
 
@@ -212,9 +207,7 @@ struct WorkspacesScreen: View {
         Screen {
             PageHeader(
                 title: tr("Workspaces", "Espaces de travail", "Arbetsytor"),
-                subtitle: tr("Every workspace this Mac belongs to. Each one has its own host, policy and audit.",
-                             "Chaque espace dont ce Mac fait partie. Chacun a son hôte, sa politique et son audit.",
-                             "Varje arbetsyta Macen ingår i. Var och en har egen värd, policy och granskning."),
+                subtitle: Destination.workspaces.guide,
                 scope: .device
             ) {
                 Button(tr("Join…", "Rejoindre…", "Gå med…")) { shell.setup = .join }
@@ -322,9 +315,7 @@ struct MembersScreen: View {
             Screen {
                 PageHeader(
                     title: tr("Members & Teams", "Membres et équipes", "Medlemmar och team"),
-                    subtitle: tr("Who can publish into \(space.name), from which device, and which teams the policy knows.",
-                                 "Qui peut publier dans \(space.name), depuis quel appareil, et quelles équipes la politique connaît.",
-                                 "Vem som kan publicera i \(space.name), från vilken enhet och vilka team policyn känner till."),
+                    subtitle: Destination.members.guide,
                     scope: .workspace(space.name)
                 ) {
                     Button(tr("Edit teams in policy", "Modifier les équipes", "Redigera team i policyn")) { shell.destination = .policy }
@@ -395,9 +386,7 @@ struct MembersScreen: View {
                 }
             }
         } else {
-            NeedsWorkspace(shell: shell, destination: .members,
-                           purpose: tr("Members, devices and teams of one workspace.", "Membres, appareils et équipes d’un espace.",
-                                       "Medlemmar, enheter och team i en arbetsyta."))
+            NeedsWorkspace(shell: shell, destination: .members)
         }
     }
 
@@ -434,9 +423,7 @@ struct AgentsScreen: View {
         Screen {
             PageHeader(
                 title: tr("AI Agents", "Agents IA", "AI-agenter"),
-                subtitle: tr("Agent identities owned by members, their status and time-boxed grants.",
-                             "Identités d’agents rattachées aux membres, leur statut et leurs autorisations limitées dans le temps.",
-                             "Agentidentiteter som ägs av medlemmar, deras status och tidsbegränsade behörigheter."),
+                subtitle: Destination.agents.guide,
                 scope: shell.space.map { .workspace($0.name) }
             )
             if shell.space == nil || shell.workspace.demo {

@@ -10,9 +10,7 @@ struct SettingsScreen: View {
         Screen {
             PageHeader(
                 title: tr("Organisation Settings", "Réglages", "Inställningar"),
-                subtitle: tr("Organisation-wide settings first, then the controls of the open workspace.",
-                             "Les réglages de l’organisation d’abord, puis ceux de l’espace ouvert.",
-                             "Organisationens inställningar först, sedan den öppna arbetsytans kontroller.")
+                subtitle: Destination.orgSettings.guide
             )
             Text(tr("Organisation", "Organisation", "Organisation")).font(Typo.title)
             ModuleStatus(
@@ -69,8 +67,7 @@ struct IntegrationsScreen: View {
         Screen {
             PageHeader(
                 title: tr("Integrations", "Intégrations", "Integrationer"),
-                subtitle: tr("Services INVARIANT talks to, as they answer right now.", "Les services avec lesquels INVARIANT échange, tels qu’ils répondent maintenant.",
-                             "Tjänster INVARIANT talar med, som de svarar just nu."),
+                subtitle: Destination.integrations.guide,
                 scope: .organisation
             )
             Register(title: tr("Security services", "Services de sécurité", "Säkerhetstjänster")) {
@@ -98,6 +95,9 @@ struct IntegrationsScreen: View {
                 line(tr("Configured host journal", "Journal d’un hôte configuré", "Konfigurerad värdjournal"), Connection.file.path,
                      Connection.load() == nil ? (tr("No connection file", "Aucun fichier de connexion", "Ingen anslutningsfil"), .unavailable)
                                               : (tr("Connection file present", "Fichier de connexion présent", "Anslutningsfil finns"), .live))
+            }
+            Register(title: AboutDetector.title) {
+                AboutDetector().padding(Space.m)
             }
             Register(title: tr("Not available in this build", "Non disponibles dans cette version", "Inte tillgängligt i versionen")) {
                 let missing = [(tr("Single sign-on (SAML / OIDC)", "Authentification unique (SAML / OIDC)", "Enkel inloggning (SAML / OIDC)"), "key"),
@@ -170,9 +170,7 @@ struct AccountScreen: View {
         Screen {
             PageHeader(
                 title: tr("My Account", "Mon compte", "Mitt konto"),
-                subtitle: tr("Who this Mac is to the open workspace, and how INVARIANT looks and speaks.",
-                             "Qui est ce Mac pour l’espace ouvert, et comment INVARIANT s’affiche et parle.",
-                             "Vem den här Macen är för den öppna arbetsytan och hur INVARIANT ser ut och talar."),
+                subtitle: Destination.account.guide,
                 scope: .device
             )
             Register(title: tr("Identity", "Identité", "Identitet")) {

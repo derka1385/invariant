@@ -116,10 +116,9 @@ struct PolicyBuilderView: View {
                         .font(Typo.display(26)).tracking(-0.5)
                         .accessibilityAddTraits(.isHeader)
                 }
-                Text(tr("The rules that decide what is published, held for approval or refused.",
-                        "Les règles qui décident ce qui est publié, retenu pour approbation ou refusé.",
-                        "Reglerna som avgör vad som publiceras, hålls för godkännande eller nekas."))
+                Text(Destination.policy.guide)
                     .font(Typo.body).foregroundStyle(Brand.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                 ScopeMark(scope: .workspace(overview?.workspace ?? space.name))
                     .font(Typo.caption.weight(.medium)).foregroundStyle(Brand.faint)
             }

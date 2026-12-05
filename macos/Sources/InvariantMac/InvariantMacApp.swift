@@ -7,6 +7,7 @@ struct InvariantMacApp: App {
     @NSApplicationDelegateAdaptor(InvariantAppDelegate.self) private var appDelegate
     @State private var host = Host()
     @State private var shell = ShellModel()
+    @State private var showsQuickStart = false
     @AppStorage(AppLanguage.storageKey) private var language = AppLanguage.system.rawValue
     @AppStorage("invariant.appearance") private var appearance = "dark"
 
@@ -14,7 +15,7 @@ struct InvariantMacApp: App {
 
     var body: some Scene {
         Window("INVARIANT", id: "workspaces") {
-            InvariantShell(shell: shell)
+            InvariantShell(shell: shell, showsQuickStart: $showsQuickStart)
                 .id(language)
                 .environment(\.locale, AppLanguage.resolved.locale)
                 .frame(minWidth: 900, minHeight: 600)
@@ -24,6 +25,7 @@ struct InvariantMacApp: App {
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(after: .appInfo) { OpeningFilmCommand() }
+            CommandGroup(after: .help) { QuickStartCommand { showsQuickStart = true } }
         }
 
         Window(tr("Configured host journal", "Journal d’un hôte configuré", "Konfigurerad värdjournal"), id: "activity") {
@@ -68,6 +70,18 @@ private struct MenuBarMenu: View {
     private func show(_ id: String) {
         openWindow(id: id)
         NSApp.activate()
+    }
+}
+
+private struct QuickStartCommand: View {
+    @Environment(\.openWindow) private var openWindow
+    let show: () -> Void
+
+    var body: some View {
+        Button(QuickStartView.menuTitle) {
+            openWindow(id: "workspaces")
+            show()
+        }
     }
 }
 

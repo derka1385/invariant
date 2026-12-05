@@ -47,11 +47,10 @@ struct Screen<Content: View>: View {
 struct NeedsWorkspace: View {
     @Bindable var shell: ShellModel
     let destination: Destination
-    let purpose: String
 
     var body: some View {
         Screen {
-            PageHeader(title: destination.title, subtitle: purpose)
+            PageHeader(title: destination.title, subtitle: destination.guide)
             ModuleStatus(
                 kind: .needsWorkspace,
                 title: tr("Open a workspace to see this register", "Ouvre un espace pour voir ce registre", "Öppna en arbetsyta för att se registret"),

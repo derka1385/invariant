@@ -11,9 +11,7 @@ struct TopologyScreen: View {
             Screen {
                 PageHeader(
                     title: tr("Network Topology", "Topologie réseau", "Nätverkstopologi"),
-                    subtitle: tr("Devices, the gate, the database and shared storage of \(space.name). Live requests travel the routes as they happen.",
-                                 "Appareils, contrôle, base de données et stockage partagé de \(space.name). Les requêtes parcourent les routes en direct.",
-                                 "Enheter, grinden, databasen och delad lagring i \(space.name). Förfrågningar färdas längs rutterna i realtid."),
+                    subtitle: Destination.topology.guide,
                     scope: .workspace(space.name)
                 )
                 if details.manager {
@@ -24,9 +22,7 @@ struct TopologyScreen: View {
                 }
             }
         } else {
-            NeedsWorkspace(shell: shell, destination: .topology,
-                           purpose: tr("Live map of devices and the gate.", "Carte en direct des appareils et du contrôle.",
-                                       "Livekarta över enheter och grinden."))
+            NeedsWorkspace(shell: shell, destination: .topology)
         }
     }
 }
@@ -41,9 +37,7 @@ struct ActivityScreen: View {
             Screen {
                 PageHeader(
                     title: tr("Activity", "Activité", "Aktivitet"),
-                    subtitle: tr("What this Mac is sending and receiving for \(space.name), the transfer mode, and anything waiting locally.",
-                                 "Ce que ce Mac envoie et reçoit pour \(space.name), le mode de transfert et ce qui attend en local.",
-                                 "Vad den här Macen skickar och tar emot för \(space.name), överföringsläget och vad som väntar lokalt."),
+                    subtitle: Destination.activity.guide,
                     scope: .device
                 )
                 if shell.workspace.demo {
@@ -57,8 +51,7 @@ struct ActivityScreen: View {
                 }
             }
         } else {
-            NeedsWorkspace(shell: shell, destination: .activity,
-                           purpose: tr("Transfers of this Mac.", "Transferts de ce Mac.", "Den här Macens överföringar."))
+            NeedsWorkspace(shell: shell, destination: .activity)
         }
     }
 }
@@ -82,9 +75,7 @@ struct AuditScreen: View {
             Screen {
                 PageHeader(
                     title: tr("Audit Logs", "Journal d’audit", "Granskningslogg"),
-                    subtitle: tr("Each change the host is tracking for \(space.name), with its latest decision, rule and answer. The full hash-chained journal stays on the host.",
-                                 "Chaque modification suivie par l’hôte pour \(space.name), avec sa dernière décision, sa règle et la réponse. Le journal complet, chaîné par empreinte, reste sur l’hôte.",
-                                 "Varje ändring värden följer för \(space.name), med senaste beslut, regel och svar. Den fullständiga hashkedjade journalen finns kvar på värden."),
+                    subtitle: Destination.audit.guide,
                     scope: .workspace(space.name)
                 ) {
                     Picker(tr("Decision", "Décision", "Beslut"), selection: $filter) {
@@ -129,8 +120,7 @@ struct AuditScreen: View {
         } else if shell.workspace.demo {
             DemoUnavailable(shell: shell, destination: .audit)
         } else {
-            NeedsWorkspace(shell: shell, destination: .audit,
-                           purpose: tr("The host’s decision journal.", "Le journal des décisions de l’hôte.", "Värdens beslutsjournal."))
+            NeedsWorkspace(shell: shell, destination: .audit)
         }
     }
 
@@ -211,9 +201,7 @@ struct AnalyticsScreen: View {
             Screen {
                 PageHeader(
                     title: tr("Analytics", "Analyses", "Analys"),
-                    subtitle: tr("Counted from the decisions and requests the host currently retains for \(space.name). Nothing is extrapolated.",
-                                 "Calculé sur les décisions et demandes que l’hôte conserve pour \(space.name). Rien n’est extrapolé.",
-                                 "Räknat på de beslut och förfrågningar värden behåller för \(space.name). Inget extrapoleras."),
+                    subtitle: Destination.analytics.guide,
                     scope: .workspace(space.name)
                 ) {
                     Tag(text: "n = \(events.count)", state: shell.workspace.demo ? .info : .idle)
@@ -239,8 +227,7 @@ struct AnalyticsScreen: View {
                 }
             }
         } else {
-            NeedsWorkspace(shell: shell, destination: .analytics,
-                           purpose: tr("Counts over retained decisions.", "Comptes sur les décisions conservées.", "Räkningar över sparade beslut."))
+            NeedsWorkspace(shell: shell, destination: .analytics)
         }
     }
 

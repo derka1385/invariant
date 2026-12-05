@@ -48,9 +48,7 @@ struct PolicyScreen: View {
             } else {
                 Screen {
                     PageHeader(title: tr("Policy Builder", "Politique", "Policyverktyg"),
-                               subtitle: tr("Rules that decide which changes publish, wait for approval or are refused.",
-                                            "Les règles qui décident quelles modifications sont publiées, attendent une approbation ou sont refusées.",
-                                            "Regler som avgör vilka ändringar som publiceras, väntar på godkännande eller nekas."),
+                               subtitle: Destination.policy.guide,
                                scope: .workspace(space.name))
                     ModuleStatus(kind: .ownerOnly,
                                  title: tr("Only owners write policy", "Seuls les responsables écrivent la politique", "Endast ägare skriver policy"),
@@ -62,9 +60,7 @@ struct PolicyScreen: View {
         } else if shell.workspace.demo {
             Screen {
                 PageHeader(title: tr("Policy Builder", "Politique", "Policyverktyg"),
-                           subtitle: tr("Rules that decide which changes publish, wait for approval or are refused.",
-                                        "Les règles qui décident quelles modifications sont publiées, attendent une approbation ou sont refusées.",
-                                        "Regler som avgör vilka ändringar som publiceras, väntar på godkännande eller nekas."))
+                           subtitle: Destination.policy.guide)
                 ModuleStatus(kind: .needsWorkspace,
                              title: tr("Policies live on a real host", "Les politiques vivent sur un vrai hôte", "Policyer finns på en riktig värd"),
                              detail: tr("The demonstration cannot preview or activate a policy. Open a workspace you own.",
@@ -72,10 +68,7 @@ struct PolicyScreen: View {
                                         "Demonstrationen kan inte förhandsgranska eller aktivera policy. Öppna en arbetsyta du äger."))
             }
         } else {
-            NeedsWorkspace(shell: shell, destination: .policy,
-                           purpose: tr("Write, preview and activate the publication policy of a workspace.",
-                                       "Écrire, prévisualiser et activer la politique de publication d’un espace.",
-                                       "Skriv, förhandsgranska och aktivera en arbetsytas publiceringspolicy."))
+            NeedsWorkspace(shell: shell, destination: .policy)
         }
     }
 }
@@ -102,9 +95,7 @@ struct ApprovalsScreen: View {
             Screen {
                 PageHeader(
                     title: tr("Approvals", "Approbations", "Godkännanden"),
-                    subtitle: tr("Changes the policy held for a human. Approving publishes exactly the reviewed content; rejecting keeps it local.",
-                                 "Les modifications que la politique a retenues pour un humain. Approuver publie exactement le contenu examiné ; rejeter le laisse en local.",
-                                 "Ändringar som policyn höll kvar för en människa. Godkänn publicerar exakt granskat innehåll; avvisa behåller det lokalt."),
+                    subtitle: Destination.approvals.guide,
                     scope: .workspace(space.name)
                 ) {
                     if !shell.isOwner {
@@ -170,9 +161,7 @@ struct ApprovalsScreen: View {
         } else if shell.workspace.demo {
             DemoUnavailable(shell: shell, destination: .approvals)
         } else {
-            NeedsWorkspace(shell: shell, destination: .approvals,
-                           purpose: tr("Sign or reject changes the policy held for review.", "Signer ou rejeter les modifications retenues.",
-                                       "Signera eller avvisa ändringar som hölls kvar."))
+            NeedsWorkspace(shell: shell, destination: .approvals)
         }
     }
 }
@@ -183,8 +172,7 @@ struct DemoUnavailable: View {
 
     var body: some View {
         Screen {
-            PageHeader(title: destination.title,
-                       subtitle: tr("This register reads the live host journal.", "Ce registre lit le journal de l’hôte.", "Registret läser värdens journal."))
+            PageHeader(title: destination.title, subtitle: destination.guide)
             ModuleStatus(kind: .needsWorkspace,
                          title: tr("Not available in the demonstration", "Indisponible dans la démonstration", "Inte tillgängligt i demonstrationen"),
                          detail: tr("The demonstration only carries a sample snapshot. Open a real workspace to see this register.",
@@ -211,9 +199,7 @@ struct IncidentsScreen: View {
             Screen {
                 PageHeader(
                     title: tr("Incidents", "Incidents", "Incidenter"),
-                    subtitle: tr("Publications the gate refused, and stops in effect. Each line is a real host decision.",
-                                 "Publications refusées par le contrôle et arrêts en vigueur. Chaque ligne est une décision réelle de l’hôte.",
-                                 "Publiceringar som grinden nekade och stopp som gäller. Varje rad är ett verkligt värdbeslut."),
+                    subtitle: Destination.incidents.guide,
                     scope: .workspace(space.name)
                 )
                 Notice(text: tr("Incident workflow (assignment, severity, resolution notes) is in development. Until then this register is derived from blocked decisions only.",
@@ -269,9 +255,7 @@ struct IncidentsScreen: View {
         } else if shell.workspace.demo {
             DemoUnavailable(shell: shell, destination: .incidents)
         } else {
-            NeedsWorkspace(shell: shell, destination: .incidents,
-                           purpose: tr("Refused publications and stops in effect.", "Publications refusées et arrêts en vigueur.",
-                                       "Nekade publiceringar och stopp som gäller."))
+            NeedsWorkspace(shell: shell, destination: .incidents)
         }
     }
 }
@@ -285,9 +269,7 @@ struct GatewayScreen: View {
         Screen {
             PageHeader(
                 title: tr("LLM Gateway", "Passerelle LLM", "LLM-gateway"),
-                subtitle: tr("A policy-governed proxy in front of model providers: identity, data-loss checks, Prolog policy and human approval before any prompt leaves.",
-                             "Un proxy gouverné par la politique devant les fournisseurs de modèles : identité, contrôle des fuites, politique Prolog et approbation humaine avant tout envoi.",
-                             "En policystyrd proxy framför modellleverantörer: identitet, dataläckagekontroll, Prolog-policy och mänskligt godkännande innan något skickas."),
+                subtitle: Destination.gateway.guide,
                 scope: .organisation
             ) {
                 Button(tr("Check now", "Vérifier", "Kontrollera"), systemImage: "arrow.clockwise") { Task { await shell.gateway.refresh() } }
@@ -378,18 +360,14 @@ struct DataAccessScreen: View {
                 Screen {
                     PageHeader(
                         title: tr("Data Access", "Accès aux données", "Dataåtkomst"),
-                        subtitle: tr("Shared files of \(space.name), which ones run code, which are protected, and who can reach the host.",
-                                     "Fichiers partagés de \(space.name), ceux qui exécutent du code, ceux qui sont protégés, et qui peut joindre l’hôte.",
-                                     "Delade filer i \(space.name), vilka som kör kod, vilka som är skyddade och vem som når värden."),
+                        subtitle: Destination.dataAccess.guide,
                         scope: .workspace(space.name)
                     )
                     AccessView(model: shell.workspace, space: space)
                 }
             }
         } else {
-            NeedsWorkspace(shell: shell, destination: .dataAccess,
-                           purpose: tr("Shared files and access to one workspace.", "Fichiers partagés et accès d’un espace.",
-                                       "Delade filer och åtkomst för en arbetsyta."))
+            NeedsWorkspace(shell: shell, destination: .dataAccess)
         }
     }
 }

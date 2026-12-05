@@ -4,6 +4,8 @@ import SwiftUI
 /// The main window: a persistent cabinet of sections on the left, the open register on the right.
 struct InvariantShell: View {
     @Bindable var shell: ShellModel
+    @Binding var showsQuickStart: Bool
+    @AppStorage("invariant.quickStartSeen") private var quickStartSeen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var launching = true
     @State private var showsNotifications = false
@@ -78,8 +80,17 @@ struct InvariantShell: View {
         .overlay(alignment: .bottomTrailing) { ToastView(shell: shell) }
         .overlay {
             if launching {
-                LaunchSequence(ready: shell.loadedOnce) { launching = false }
-                    .transition(.opacity)
+                LaunchSequence(ready: shell.loadedOnce) {
+                    launching = false
+                    if !quickStartSeen { showsQuickStart = true }
+                }
+                .transition(.opacity)
+            }
+        }
+        .sheet(isPresented: $showsQuickStart, onDismiss: { quickStartSeen = true }) {
+            QuickStartView {
+                shell.openDemo()
+                shell.destination = .overview
             }
         }
         .sheet(isPresented: $shell.showsNearby) {

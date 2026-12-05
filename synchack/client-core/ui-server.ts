@@ -12,7 +12,7 @@ import { cleanPath } from '../shared/paths.ts'
 import { decode, isText, lcs } from '../shared/merge.ts'
 import type { Hash } from '../shared/protocol.ts'
 import { call, refuseRoot } from './engine.ts'
-import { addFile, conflictText, openOut, installCommand, inviteFor, joinCommand, keepLocal, listFiles, previewLines, previewShare, refreshInvite, restore, setShared, type Hub } from './hub.ts'
+import { addFile, conflictText, openOut, installCommand, inviteFor, joinCommand, keepLocal, listFiles, parseInvite, previewLines, previewShare, refreshInvite, restore, setShared, type Hub } from './hub.ts'
 import type { Project } from './state.ts'
 
 const PAGE = new URL('./ui/index.html', import.meta.url)
@@ -24,7 +24,7 @@ const expand = (path: string) => resolve(String(path).replace(/^~(?=$|[\\/])/, h
 const short = (author: string | null) => (author ?? '?').replace(/ \(.*\)$/, '')
 
 /** Everything the page shows, in one JSON object. */
-export function snapshot(hub: Hub) {
+export function snapshot(hub: Hub, { companion = false } = {}) {
   const me = hub.state.device
   const now = Date.now()
   const projects = hub.state.projects().map(p => {
@@ -59,8 +59,8 @@ export function snapshot(hub: Hub) {
       online: !!s?.online,
       plain: !/^https:|^http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(p.server), // files cross the network unencrypted
       pending: editing.size,
-      invite: inviteFor(p),
-      joinCommand: joinCommand(p),
+      invite: companion ? undefined : inviteFor(p),
+      joinCommand: companion ? undefined : joinCommand(p),
       members: members.map(m => ({ device: m.device, name: m.name, deviceName: m.deviceName, online: m.online, you: m.device === me, owner: !!(m as { owner?: boolean }).owner, files: files(m.device) })),
       hot,
       touched,
@@ -73,6 +73,7 @@ export function snapshot(hub: Hub) {
   const teamOf = new Map<string, string[]>() // nearby instance -> projects they're in
   for (const p of projects) for (const m of p.members) teamOf.set(`${m.name} (${m.deviceName})`, [...(teamOf.get(`${m.name} (${m.deviceName})`) ?? []), p.id])
   return {
+    companion,
     me: { ...hub.state.identity(), device: me },
     hosting: hub.hosting ? { install: installCommand(hub.hosting.port, hub.hosting.cert), encrypted: !!hub.hosting.cert } : null,
     hostError: hub.hostError ?? null,
@@ -145,7 +146,7 @@ export const openArgs = (target: string, _isDir: boolean) => (process.platform =
 
 class Fail extends Error {}
 
-export async function startUi(hub: Hub, port = 0) {
+export async function startUi(hub: Hub, port = 0, { companion = false } = {}) {
   const token = randomBytes(18).toString('base64url')
   const project = (id: unknown): Project => hub.state.project(String(id)) ?? fail('no such project')
   const sync = (id: unknown) => hub.engines.get(project(id).id) ?? fail('that project is not syncing yet')
@@ -188,8 +189,32 @@ export async function startUi(hub: Hub, port = 0) {
       return { id: p.id, name: p.name, invite: inviteFor(p), invited }
     },
     join: async b => {
-      const p = await hub.join(String(b.invite))
+      const invite = String(b.invite).trim()
+      if (companion) {
+        try {
+          const { server, pin } = parseInvite(invite)
+          const url = new URL(server)
+          if (!pin || url.protocol !== 'https:' || url.username || url.password ||
+              url.pathname !== '/' || url.search || url.hash) throw new Error()
+        } catch {
+          fail('Paste the complete secure invitation from INVARIANT on the host Mac.')
+        }
+      }
+      const p = await hub.join(invite)
       return { id: p.id, name: p.name, root: tilde(p.root) }
+    },
+    decisions: async b => {
+      const { decisions } = await call(project(b.project), 'GET', '/decisions')
+      return { decisions: decisions.slice(0, 100).map((row: Record<string, unknown>) => {
+        let response
+        try { response = JSON.parse(String(row.response ?? 'null')) } catch { response = null }
+        return {
+          at: row.at, member: row.member, path: row.path, decision: row.decision,
+          outcome: row.outcome, reason: row.reason, policy: response?.policy,
+          detector: response?.detector?.verdict, model: response?.detector?.model_version,
+          latency: response?.latency_ms,
+        }
+      }) }
     },
     invite: async b => ({ code: await hub.invite(project(b.project).id, String(b.peer)) }),
     refreshInvite: async b => ({ invite: await refreshInvite(hub.state, project(b.project)) }),
@@ -288,6 +313,7 @@ export async function startUi(hub: Hub, port = 0) {
     return given.length === token.length && timingSafeEqual(given, Buffer.from(token))
   }
   const clients = new Set<ServerResponse>()
+  const companionHidden = new Set(['create', 'preview', 'pickFolder', 'invite', 'refreshInvite', 'accept'])
 
   async function route(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://x')
@@ -298,12 +324,14 @@ export async function startUi(hub: Hub, port = 0) {
     if (!authorized(req, url)) return send(res, 403, { error: 'forbidden' })
     if (req.method === 'GET' && url.pathname === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
-      res.write(`data: ${JSON.stringify(snapshot(hub))}\n\n`)
+      res.write(`data: ${JSON.stringify(snapshot(hub, { companion }))}\n\n`)
       clients.add(res)
       req.on('close', () => clients.delete(res))
       return
     }
-    const action = req.method === 'POST' && url.pathname.startsWith('/api/') ? actions[url.pathname.slice(5)] : undefined
+    const name = url.pathname.slice(5)
+    const action = req.method === 'POST' && url.pathname.startsWith('/api/')
+      && Object.hasOwn(actions, name) && !(companion && companionHidden.has(name)) ? actions[name] : undefined
     if (!action) return send(res, 404, { error: 'not found' })
     const chunks: Buffer[] = []
     let size = 0
@@ -323,7 +351,7 @@ export async function startUi(hub: Hub, port = 0) {
     queued = true
     setTimeout(() => {
       queued = false
-      const data = `data: ${JSON.stringify(snapshot(hub))}\n\n`
+      const data = `data: ${JSON.stringify(snapshot(hub, { companion }))}\n\n`
       for (const c of clients) c.write(data)
     }, 250)
   }

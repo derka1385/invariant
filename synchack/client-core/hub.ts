@@ -9,7 +9,7 @@ import { dirname, join, sep } from 'node:path'
 import { startServer, type Inbound, type Server } from '../server/server.ts'
 import { MAX_FILE, lanAddresses, sha256, type Conflict, type Hash } from '../shared/protocol.ts'
 import { decode, isText, merge3 } from '../shared/merge.ts'
-import { cleanPath, ignoreRules, printable, secret, within } from '../shared/paths.ts'
+import { cleanPath, ignoreRules, printable, secret, windowsSafe, within } from '../shared/paths.ts'
 import { ProjectSync, call, createProject, joinProject, type SyncOptions } from './engine.ts'
 import type { LocalState, Project } from './state.ts'
 import { ConnectError, hostIdentity, pinOf, pinnedCert, request, stdPin, urlPin } from './net.ts'
@@ -84,7 +84,7 @@ function replaceFile(file: string, bytes: Uint8Array | string) {
  */
 export function freeFolder(name: string) {
   const safe = printable(name).normalize('NFC').replace(/[^\p{L}\p{N} _-]+/gu, '-').replace(/^[-\s]+|[-\s]+$/g, '').slice(0, 80) || 'project'
-  const base = join(homedir(), safe)
+  const base = join(homedir(), WIN && !windowsSafe(safe) ? `Project-${safe}` : safe)
   for (let i = 1; ; i++) {
     const dir = i === 1 ? base : `${base}-${i}`
     if (!existsSync(dir)) return dir

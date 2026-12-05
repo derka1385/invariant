@@ -8,6 +8,10 @@ import { join } from 'node:path'
 import { LocalState } from '../client-core/state.ts'
 import { Hub } from '../client-core/hub.ts'
 import { startUi } from '../client-core/ui-server.ts'
+import { createProject, ProjectSync } from '../client-core/engine.ts'
+import { hostIdentity, pinOf } from '../client-core/net.ts'
+import { mockDecide } from '../server/invariant-mock.ts'
+import { startServer } from '../server/server.ts'
 
 const raw = (address: string, path: string, headers: Record<string, string>) =>
   new Promise<number>((ok, fail) => {
@@ -69,6 +73,66 @@ test('browser app API: token and Host checks, create with preview, files, sharin
   } finally {
     await ui.close()
     await hub.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('companion joins a pinned host, syncs both ways and displays only the member’s decisions', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'invariant-companion-')))
+  const owner = new LocalState(join(dir, 'owner-state'))
+  const member = new LocalState(join(dir, 'member-state'))
+  owner.setMeta('user', 'admin')
+  member.setMeta('user', 'alice')
+  const tls = hostIdentity(join(dir, 'tls'))
+  assert.ok(tls)
+  const server = await startServer({ port: 0, host: '127.0.0.1', tls, dataDir: join(dir, 'host'), decide: async r => mockDecide(r) })
+  const hub = await new Hub(member, { server: 'https://127.0.0.1', discover: false, sync: { liveMs: 65 } }).start()
+  const memberFolder = join(dir, 'member-files')
+  const joinWorkspace = hub.join.bind(hub)
+  hub.join = invite => joinWorkspace(invite, memberFolder)
+  const ui = await startUi(hub, 0, { companion: true })
+  const api = (action: string, body: object) => fetch(`http://${ui.address}/api/${action}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-token': ui.token }, body: JSON.stringify(body),
+  })
+  const untilFile = async (path: string, content: string) => {
+    for (let attempt = 0; attempt < 120; attempt++) {
+      if (existsSync(path) && readFileSync(path, 'utf8') === content) return
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    assert.fail('The synthetic file did not sync in time')
+  }
+  let ownerSync: ProjectSync | undefined
+  try {
+    const ownerFolder = join(dir, 'owner-files')
+    mkdirSync(join(ownerFolder, 'frontend'), { recursive: true })
+    writeFileSync(join(ownerFolder, 'frontend/host.txt'), 'Synthetic host note\n')
+    const project = await createProject(owner, server.url, ownerFolder, 'demo-repo', tls.cert)
+    ownerSync = new ProjectSync(owner, project, { liveMs: 65 }).start()
+    const address = new URL(server.url).host
+    assert.equal((await api('create', { dir: dir })).status, 404)
+    assert.equal((await api('join', { invite: `${project.code}@http://${address}` })).status, 400)
+    const joined = await api('join', { invite: `${project.code}@${address}#${pinOf(tls.cert)}` })
+    assert.equal(joined.status, 200)
+    const { id } = await joined.json()
+    assert.equal(id, project.id)
+    await untilFile(join(memberFolder, 'frontend/host.txt'), 'Synthetic host note\n')
+    const posted = await api('newFile', { project: id, path: 'frontend/member.txt', content: 'Synthetic member note\n' })
+    assert.equal(posted.status, 200)
+    await untilFile(join(ownerFolder, 'frontend/member.txt'), 'Synthetic member note\n')
+    const log = await api('decisions', { project: id })
+    assert.equal(log.status, 200)
+    const { decisions } = await log.json()
+    assert.ok(decisions.length > 0)
+    assert.ok(decisions.every((row: { member: string }) => row.member === 'alice'))
+    assert.ok(decisions.some((row: { path: string; decision: string; detector: string; model: string }) =>
+      row.path === 'frontend/member.txt' && row.decision === 'allow' && row.detector === 'safe' && row.model === 'MOCK'))
+  } finally {
+    await ui.close()
+    await ownerSync?.stop()
+    await hub.close()
+    await server.close()
+    owner.db.close()
+    member.db.close()
     rmSync(dir, { recursive: true, force: true })
   }
 })

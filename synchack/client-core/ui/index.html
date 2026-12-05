@@ -415,6 +415,7 @@ function connect() {
     if (e.data === last) return // identical snapshot: keep the DOM (and its scroll) as it is
     last = e.data
     S = JSON.parse(e.data)
+    if (S.companion) document.title = 'INVARIANT · Windows Preview'
     notePresence()
     render()
   }
@@ -454,7 +455,7 @@ function renderSide() {
   const host = S.hosting ? 'Hosting on this Mac' : S.hostError ? 'Not hosting' : 'Connected to a server'
   $('side').innerHTML = `
     <div class="side-top">
-      <button class="btn" data-act="new" data-tip="Share a folder, new or existing (⌘N)">${icon('plus', 'sm')}New project</button>
+      ${S.companion ? '<b>INVARIANT</b>' : `<button class="btn" data-act="new" data-tip="Share a folder, new or existing (⌘N)">${icon('plus', 'sm')}New project</button>`}
       <button class="btn icon" data-act="join" aria-label="Join with a code" data-tip="Join with a code" data-tip-end>${icon('join')}</button>
     </div>
     <div class="side-scroll">
@@ -495,8 +496,8 @@ function renderMain() {
         ${p.plain ? `<span class="badge warn" data-tip="This server uses plain HTTP: anyone on the network can read the files. Fine at home, not on public Wi-Fi.">${icon('lock', 'sm')}Not encrypted</span>` : ''}
         <span class="badge ${st.cls}" data-tip="${esc(st.tip)}"><span class="dot ${st.dot}"></span>${esc(st.text)}</span>
         <div class="seg" role="radiogroup" aria-label="Sync mode">${MODES.map(([m, label, ic, dot, tip]) => `<button role="radio" aria-checked="${p.mode === m}" class="${p.mode === m ? 'on' : ''}" data-act="mode" data-mode="${m}" data-tip="${tip}">${p.mode === m ? `<span class="dot ${dot}"></span>` : icon(ic, 'sm')}${label}</button>`).join('')}</div>
-        <button class="btn" data-act="invite">${icon('userplus', 'sm')}Invite</button>
-        <button class="btn icon" data-act="finder" aria-label="Open in Finder" data-tip="Open in Finder" data-tip-end>${icon('open')}</button>
+        ${S.companion ? `<button class="btn" data-act="decisions">${icon('lock', 'sm')}Decisions</button>` : `<button class="btn" data-act="invite">${icon('userplus', 'sm')}Invite</button>`}
+        <button class="btn icon" data-act="finder" aria-label="Open project folder" data-tip="Open project folder" data-tip-end>${icon('open')}</button>
       </div>
     </header>
     <div class="body">
@@ -505,9 +506,9 @@ function renderMain() {
         <section>
           <div class="sec-h"><h2>People</h2><span class="count num">${p.members.filter(m => m.online).length} of ${p.members.length} online</span></div>
           ${p.members.map(personHtml).join('')}
-          ${!others.length ? '<p class="t3 small" style="margin:var(--s1) 0 0">Just you so far. Invite a teammate to start syncing.</p>' : ''}
+          ${!S.companion && !others.length ? '<p class="t3 small" style="margin:var(--s1) 0 0">Just you so far. Invite a teammate to start syncing.</p>' : ''}
         </section>
-        <section>${inviteHtml(p)}</section>
+        ${S.companion ? '' : `<section>${inviteHtml(p)}</section>`}
         <section><div class="sec-h"><h2>Activity</h2></div><div id="feed">${activityHtml(p)}</div></section>
       </aside>
     </div>`
@@ -605,6 +606,11 @@ function activityHtml(p) {
 }
 
 function welcome() {
+  if (S.companion) return `<div class="welcome"><div class="inner">
+    <h1>Join an INVARIANT workspace</h1>
+    <p class="lead">Sync a local folder from the host Mac. Follow file activity and inspect the security decisions visible to your account.</p>
+    <div class="acts"><button class="btn primary" data-act="join">${icon('join', 'sm')}Paste an invitation</button></div>
+  </div></div>`
   return `<div class="welcome"><div class="inner">
     <h1>Share a folder. Build in it together.</h1>
     <p class="lead">Teammates get a live copy of the same project. Claude Code, Codex and your editor keep working on ordinary files while SyncHack keeps every Mac in step.</p>
@@ -731,7 +737,7 @@ function close() { modal = null; $('modal').innerHTML = '' }
 function renderModal() {
   if (!modal) return
   const focused = document.activeElement?.id
-  const views = { new: newProject, join: joinSheet, invite: inviteSheet, conflict: conflictSheet, newfile: newFileSheet, history: historySheet, deleted: deletedSheet }
+  const views = { new: newProject, join: joinSheet, invite: inviteSheet, conflict: conflictSheet, newfile: newFileSheet, history: historySheet, deleted: deletedSheet, decisions: decisionsSheet }
   const still = $('modal').firstChild ? 'animation:none' : '' // only animate the first appearance
   $('modal').innerHTML = `<div class="overlay" data-act="overlay" style="${still}"><div class="sheet ${modal.wide ? 'wide' : ''}" role="dialog" aria-modal="true" style="${still}">${views[modal.type]()}</div></div>`
   if (focused && $(focused)) { const f = $(focused), v = f.value; f.focus(); f.value = ''; f.value = v }
@@ -799,10 +805,10 @@ function refreshFolder() {
 }
 
 function joinSheet() {
-  const code = !(modal.value ?? '').includes('@')
-  return head('Join a project', 'Type the code shown on the host’s screen.') + `<div class="sheet-b">
-      <input class="field mono" id="join-invite" placeholder="HX7K-92QM" value="${esc(modal.value ?? '')}" spellcheck="false" autocomplete="off" aria-label="Code or invite">
-      <p class="t3 small" style="margin:6px 0 var(--s1)">Your Mac finds the host on this Wi-Fi. Not on the same network? Paste the whole invite they sent instead (it looks like <code>HX7K-92QM@192.168.1.20:8787#…</code>). The project lands in a folder named after it, in your home folder.</p>
+  const code = !S.companion && !(modal.value ?? '').includes('@')
+  return head('Join a project', S.companion ? 'Paste the complete invitation copied from INVARIANT on the host Mac.' : 'Type the code shown on the host’s screen.') + `<div class="sheet-b">
+      <input class="field mono" id="join-invite" placeholder="${S.companion ? 'Code@address:port#…' : 'HX7K-92QM'}" value="${esc(modal.value ?? '')}" spellcheck="false" autocomplete="off" aria-label="Code or invite">
+      <p class="t3 small" style="margin:6px 0 var(--s1)">${S.companion ? 'The Mac must be reachable over your shared network. The project creates a new local folder in your user directory.' : 'Your Mac finds the host on this Wi-Fi. Elsewhere, paste the complete invitation with the host address and fingerprint. The project lands in a folder in your home directory.'}</p>
     </div><div class="sheet-f"><span></span><button class="btn primary" data-act="join-go" ${modal.busy ? 'disabled' : ''}>${modal.busy ? (code ? 'Looking for the host…' : 'Joining…') : 'Join'}</button></div>`
 }
 
@@ -881,11 +887,41 @@ function deletedSheet() {
     </div><div class="sheet-f"><span></span><button class="btn" data-act="close">Done</button></div>`
 }
 
+function decisionsSheet() {
+  const title = { allow: 'Allowed', review: 'Held for review', block: 'Blocked' }
+  const rows = modal.decisions?.map(row => {
+    const rules = Array.isArray(row.policy?.rule_ids) ? row.policy.rule_ids.join(', ') : ''
+    const details = [row.policy?.verdict && 'Policy ' + row.policy.verdict, rules,
+      row.detector && 'Detector ' + row.detector, row.model,
+      Number.isFinite(row.latency) && row.latency + ' ms'].filter(Boolean).join(' · ')
+    return `<div class="result"><div><b style="overflow-wrap:anywhere">${esc(row.path)}</b>
+      <span class="tag">${esc(title[row.decision] ?? row.decision)}</span>
+      <p class="small t3">${esc(row.member)} · ${esc(hhmm(row.at))}${row.outcome ? ' · ' + esc(row.outcome) : ''}</p>
+      ${row.reason ? `<p style="overflow-wrap:anywhere">${esc(row.reason)}</p>` : ''}
+      ${details ? `<p class="small t3" style="overflow-wrap:anywhere">${esc(details)}</p>` : ''}
+    </div></div>`
+  }).join('')
+  return head('Security decisions', 'Decisions reported by the host for your account.') + `<div class="sheet-b">
+    ${modal.error ? `<p role="status">${esc(modal.error)}</p>`
+      : modal.decisions ? rows || '<p class="t3">No decisions recorded for your account yet.</p>'
+      : '<p class="t3">Reading the host journal…</p>'}
+  </div><div class="sheet-f"><button class="btn" data-act="decisions" ${modal.loading ? 'disabled' : ''}>Refresh</button>
+    <button class="btn" data-act="close">Done</button></div>`
+}
+
 // ── actions ──────────────────────────────────────────────────────────────
 const actions = {
   select: el => { sel = el.dataset.id; sessionStorage.setItem('sel', sel); render() },
-  new: () => { open({ type: 'new', step: 1, dir: '~/HackHack', invite: new Set(), live: true }); browse('~/HackHack') },
+  new: () => { if (S.companion) return; open({ type: 'new', step: 1, dir: '~/HackHack', invite: new Set(), live: true }); browse('~/HackHack') },
   join: () => open({ type: 'join' }),
+  decisions: async () => {
+    const p = project()
+    const active = { type: 'decisions', wide: true, loading: true }
+    open(active)
+    try { active.decisions = (await api('decisions', { project: p.id })).decisions }
+    catch (error) { active.error = error.message }
+    finally { active.loading = false; if (modal === active) renderModal() }
+  },
   invite: () => open({ type: 'invite', sent: {}, live: true }),
   close, overlay: (el, e) => { if (e.target === el) close() },
   mode: el => run(api('mode', { project: project().id, mode: el.dataset.mode }), { live: 'Live: changes go out as you save', calm: 'Calm: changes are batched', paused: 'Paused: working locally' }[el.dataset.mode]),
